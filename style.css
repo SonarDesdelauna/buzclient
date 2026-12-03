@@ -1,0 +1,32 @@
+@font-face{font-family:Inter;src:url(inter.ttf);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+:root{--bg:#14161e;--panel:#1e212c;--line:#323746;--text:#eef0f5;--muted:#a9afbf;--amber:#ffb020}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 Inter,system-ui,sans-serif}
+a{color:var(--amber);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--amber);outline-offset:4px}
+header,main,footer{max-width:1080px;margin:auto;padding:0 24px}
+header{display:flex;align-items:center;gap:24px;padding-top:20px;padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;font-weight:700;color:var(--text);text-decoration:none}
+.brand img{width:36px;height:36px}
+header a:not(.brand){color:var(--muted);text-decoration:none}
+header a:not(.brand):hover{color:var(--text)}
+h1{font-size:clamp(38px,6vw,64px);line-height:1.05;letter-spacing:-.03em;margin:0 0 20px;text-wrap:balance}
+h2{font-size:28px;letter-spacing:-.02em;line-height:1.2;margin:0 0 12px}
+h3{font-size:18px;margin:0 0 4px}
+p{margin:0 0 16px;max-width:66ch}
+.muted{color:var(--muted)}
+.hero{display:grid;grid-template-columns:1fr 1.15fr;gap:48px;align-items:center;padding:48px 0 80px}
+.hero p{font-size:19px;color:var(--muted)}
+img.shot{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+.status{display:inline-block;padding:6px 12px;border:1px solid var(--amber);border-radius:6px;color:var(--amber);font-size:15px}
+.row{display:grid;grid-template-columns:1.15fr 1fr;gap:48px;align-items:center;padding:56px 0;border-top:1px solid var(--line)}
+.row.flip{grid-template-columns:1fr 1.15fr}
+.row.flip .shot{order:2}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:32px;padding:56px 0;border-top:1px solid var(--line)}
+.facts p{color:var(--muted);margin:0}
+.doc{max-width:760px;padding-top:40px;padding-bottom:56px}
+.doc h1{font-size:44px}.doc h2{margin-top:40px;font-size:22px}
+li{margin-bottom:8px}
+footer{border-top:1px solid var(--line);padding-top:24px;padding-bottom:40px;color:var(--muted);font-size:15px}
+footer p{max-width:none}
+@media(max-width:760px){.hero,.row,.row.flip{grid-template-columns:1fr;gap:28px}.row.flip .shot{order:0}.hero{padding:24px 0 56px}header{gap:16px}}
