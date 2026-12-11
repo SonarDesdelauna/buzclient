@@ -17,8 +17,8 @@
 </header>
 <main class="doc">
 <h1>Privacy</h1>
-<p class="muted">Last updated: 9 December 2026</p>
-<p>BuzClient has no analytics and no ads. Its only server is BuzClient Sync (see below), which you can turn off in Settings.</p>
+<p class="muted">Last updated: 11 December 2026</p>
+<p>BuzClient has no analytics and no ads. Its only server is BuzClient Sync (see below), used for shared cosmetics and for friends. You can turn it off in Settings.</p>
 <h2>Microsoft sign-in</h2>
 <ul>
 <li>Signing in is optional. You enter your email and password on Microsoft's website, never in BuzClient.</li>
@@ -31,9 +31,16 @@
 <li>This is on by default. You can turn it off in Settings under <b>Share cosmetics and emotes</b>.</li>
 <li>When it is on, BuzClient connects to the BuzClient Sync server, hosted on Cloudflare. It sends your Minecraft name, the cosmetics you wear, the emotes you start, and the IDs of the players near you or in the player list.</li>
 <li>To prove the account is yours, BuzClient signs a random code with the chat key that Mojang gives every Minecraft account, and sends the public part of that key with Mojang's signature. Your sign-in token is never sent to BuzClient Sync.</li>
-<li>BuzClient Sync does not get the address of the Minecraft server you play on.</li>
-<li>Nothing is saved to disk. When you disconnect, the server forgets your data.</li>
+<li>Cosmetics, emotes and the players near you are not saved to disk. When you disconnect, the server forgets them.</li>
 <li>Other BuzClient players near you see your cosmetics and emotes, and you see theirs. Players in the same server's player list see the BuzClient logo next to your name.</li>
+</ul>
+<h2>Friends</h2>
+<ul>
+<li>Friends use the same BuzClient Sync server, from the game and from the launcher. The launcher proves your account the same way, with the chat key; to get that key it sends your sign-in token only to Minecraft services.</li>
+<li>To add a friend, BuzClient asks Mojang for the ID of the name you type. To show who sent you a request, it asks Mojang for that player's name. These requests come from your PC.</li>
+<li>BuzClient Sync saves to disk your Minecraft ID and name, when you last connected, and your friends and friend requests. You can delete all of this at any time with <b>Delete my friends data</b> in the launcher settings.</li>
+<li>Only your friends see whether you are online, where you are (menu, single player, a server or the launcher) and your Minecraft version. They also see the address of the server you play on, unless you turn off <b>Show friends the server you play on</b> in the game settings. Realms and LAN worlds are never shared.</li>
+<li>Private messages and invites go only to friends who are connected at that moment. They are not saved on the server; they stay on your PC only while the game or launcher is open.</li>
 </ul>
 <h2>Music and lyrics</h2>
 <ul>
