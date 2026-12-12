@@ -83,6 +83,7 @@ final class DevScreens {
 			case "hud" -> new HudEditorScreen(parent);
 			case "account" -> new AccountScreen(parent);
 			case "friends" -> dev.buzclient.gui.FriendsSideScreen.debug();
+			case "multiplayer" -> new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(parent);
 			default -> null;
 		};
 	}
@@ -169,7 +170,7 @@ final class DevScreens {
 		if ("friends".equals(MODE) && "friends".equals(current) && ticks == 175) {
 			mc.stop();
 		}
-		if ("cycle".equals(MODE) && current != null && ticks == STEP_TICKS - 15) {
+		if (("cycle".equals(MODE) || "multiplayer".equals(MODE)) && current != null && ticks == STEP_TICKS - 15) {
 			shot(mc, current);
 		}
 		if (++ticks < STEP_TICKS || queue.isEmpty()) {
