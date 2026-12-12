@@ -685,16 +685,19 @@ impl Launcher {
         let grid = Rect::from_min_max(r.min + vec2(0.0, 44.0), pos2(r.right() - side_w - 22.0, r.bottom()));
         let detail = Rect::from_min_max(pos2(grid.right() + 22.0, r.top()), r.max);
         let gap = 14.0;
-        let cw = ((grid.width() - gap * 2.0) / 3.0).min(190.0);
-        let ch = cw * 1.25 + 30.0;
+        // schede orizzontali, due per riga
+        let cw = (grid.width() - gap) / 2.0;
+        let ch = cw * 0.5 + 30.0;
+        let rows = EDITIONS.len().div_ceil(2) as f32;
         for i in 0..EDITIONS.len() {
             let k = fx::appear(ui.ctx(), ui.scope_id().with(("vcard", i)), i as f32 * 0.05);
-            let card = Rect::from_min_size(grid.min + vec2((cw + gap) * i as f32, 14.0 * (1.0 - k)), vec2(cw, ch));
+            let at = vec2((cw + gap) * (i % 2) as f32, (ch + gap) * (i / 2) as f32 + 14.0 * (1.0 - k));
+            let card = Rect::from_min_size(grid.min + at, vec2(cw, ch));
             if self.edition_card(ui, card, i, false) {
                 self.choose(i);
             }
         }
-        p.text(pos2(grid.left(), grid.top() + ch + 22.0), Align2::LEFT_TOP,
+        p.text(pos2(grid.left(), grid.top() + (ch + gap) * rows + 8.0), Align2::LEFT_TOP,
             l!("Ogni versione ha la sua cartella con mondi, mod e impostazioni.", "Each version has its own folder with worlds, mods and settings."), FontId::proportional(12.0), MUTED);
 
         // dettagli della versione scelta
