@@ -124,7 +124,7 @@ final class DevScreens {
 			clickTest(mc);
 			return;
 		}
-		if ("world".equals(MODE) || "music".equals(MODE) || "look".equals(MODE) || "party".equals(MODE) || "pets".equals(MODE) || "syncwatch".equals(MODE) || "fixcheck".equals(MODE) || "packtest".equals(MODE) || "vanilla".equals(MODE) || "pausefx".equals(MODE)) {
+		if ("world".equals(MODE) || "music".equals(MODE) || "look".equals(MODE) || "party".equals(MODE) || "pets".equals(MODE) || "syncwatch".equals(MODE) || "fixcheck".equals(MODE) || "brightcheck".equals(MODE) || "packtest".equals(MODE) || "vanilla".equals(MODE) || "pausefx".equals(MODE)) {
 			tickWorld(mc);
 			return;
 		}
@@ -383,6 +383,38 @@ final class DevScreens {
 	/** Solo prove: aureola tonda, mantello attaccato in cammino e da accovacciati, drago fuori dalla testa. */
 	private static boolean spinShot;
 
+	/** Fullbright di notte (spento e acceso) e Toggle Sprint: un tocco del tasto e si corre andando avanti. */
+	private static void tickBrightCheck(Minecraft mc) {
+		mc.options.pauseOnLostFocus = false;
+		int t = worldTicks;
+		if (mc.gui.screen() != null) {
+			mc.gui.setScreen(null);
+		}
+		mc.mouseHandler.releaseMouse();
+		if (t == 10) {
+			server(mc, "time set 18000");
+			server(mc, "gamerule doDaylightCycle false");
+		}
+		if (t < 40 || mc.player == null) {
+			return;
+		}
+		mc.player.setXRot(10);
+		var fb = BuzClient.get().modules().get("fullbright");
+		fb.setEnabled(t >= 80);
+		switch (t) {
+			case 70 -> shot(mc, "bright-off");
+			case 110 -> shot(mc, "bright-on");
+			case 155 -> net.minecraft.client.KeyMapping.click(mc.options.keySprint.getDefaultKey());
+			default -> {
+			}
+		}
+		mc.options.keyUp.setDown(t >= 125 && t < 175);
+		if (t == 150 || t == 170) {
+			org.slf4j.LoggerFactory.getLogger("BuzClient/Dev").info("toggle sprint check: sprinting={} keyDown={}",
+					mc.player.isSprinting(), mc.options.keySprint.isDown());
+		}
+	}
+
 	private static void tickFixCheck(Minecraft mc) {
 		mc.options.pauseOnLostFocus = false;
 		int t = worldTicks;
@@ -555,6 +587,10 @@ final class DevScreens {
 		}
 		if ("pets".equals(MODE)) {
 			tickPets(mc);
+			return;
+		}
+		if ("brightcheck".equals(MODE)) {
+			tickBrightCheck(mc);
 			return;
 		}
 		if ("fixcheck".equals(MODE)) {

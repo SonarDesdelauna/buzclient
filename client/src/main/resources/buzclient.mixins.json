@@ -39,6 +39,7 @@
 		"PauseScreenMixin",
 		"GuiRendererMixin",
     "GameRendererFovMixin",
+		"LightmapMixin",
 		"MouseHandlerInvoker"
 	],
 	"injectors": {

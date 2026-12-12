@@ -199,7 +199,9 @@ public final class BuzClient implements ClientModInitializer {
 		modules.register(new dev.buzclient.module.pvp.CrystalPvpModule());
 		modules.register(new dev.buzclient.module.visual.FreelookModule());
 		modules.register(new dev.buzclient.module.visual.ZoomModule());
+		modules.register(new dev.buzclient.module.visual.FullbrightModule());
 		modules.register(new dev.buzclient.module.utility.FlightSpeedModule());
+		modules.register(new dev.buzclient.module.utility.ToggleSprintModule());
 		modules.register(new ClockModule());
 		modules.register(new ServerModule());
 		modules.register(new ComboModule());
@@ -223,6 +225,7 @@ public final class BuzClient implements ClientModInitializer {
 			if (mc.options.bobView().get() != bob) {
 				mc.options.bobView().set(bob);
 			}
+			dev.buzclient.module.utility.ToggleSprintModule.get().tick(mc);
 			keybinds.tick(mc);
 			musicHooks.tick(mc);
 			emotes.tick(mc);
