@@ -35,7 +35,6 @@ public final class BuzTitleScreen extends Screen {
 
 	private final Anim intro = new Anim(0, 5);
 	private final ButtonFx.Group fx = new ButtonFx.Group();
-	private final SnowCap[] snow = {new SnowCap(), new SnowCap()};
 
 	public BuzTitleScreen() {
 		super(Component.translatable("buzclient.title.title"));
@@ -69,8 +68,7 @@ public final class BuzTitleScreen extends Screen {
 		int alpha = Math.round(255 * t);
 
 		// logo con leggera pulsazione dell'alone
-		TitleTheme theme = TitleTheme.current();
-		int logo = theme.hasHat() ? 52 : 64;
+		int logo = 64;
 		int lx = (width - logo) / 2;
 		int ly = buttonsY() - 56 - logo + Math.round((1 - t) * 10);
 		float pulse = (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 900.0));
@@ -79,7 +77,6 @@ public final class BuzTitleScreen extends Screen {
 		TitleTheme.drawGlow(g, width / 2f, ly + logo / 2f, logo * 1.9f, logo * 1.9f, Colors.withAlpha(0xFFA020, Math.round((24 + 34 * pulse) * t)));
 		TitleTheme.drawGlow(g, width / 2f, ly + logo + 22, 250, 80, Colors.withAlpha(0x05070D, Math.round(210 * t)));
 		g.blit(RenderPipelines.GUI_TEXTURED, LOGO, lx, ly, 0f, 0f, logo, logo, 256, 256, 256, 256);
-		theme.drawHat(g, width / 2f, ly, logo, t);
 		String name = "BUZCLIENT";
 		Render2D.label(g, Theme.font(2f), name, width / 2f, ly + logo + 14, 2f, 1f, Colors.withAlpha(0xFFFFFF, alpha));
 		String tag = Component.translatable("buzclient.title.tagline").getString();
@@ -96,14 +93,6 @@ public final class BuzTitleScreen extends Screen {
 			f.box(g, bx, by, BUTTON_W, BUTTON_H, 5, Colors.lerp(0xC0101011, 0xE01E1E20, h), Colors.lerp(0x40FFFFFF, Theme.accent(), h));
 			String label = labels[i].toUpperCase(Locale.ROOT);
 			Render2D.label(g, font, label, width / 2f, by + BUTTON_H / 2f, 1f, 1f, Colors.lerp(Theme.TEXT, 0xFFFFFFFF, h));
-			if (theme.snowy()) {
-				snow[i].draw(g, bx, by, BUTTON_W, hot, mx);
-			}
-		}
-		if (theme.snowy()) {
-			for (SnowCap s : snow) {
-				s.drawFalling(g);
-			}
 		}
 
 		drawAccountChip(g, mx, my);
