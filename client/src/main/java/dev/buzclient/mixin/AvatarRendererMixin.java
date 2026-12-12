@@ -19,6 +19,7 @@ public abstract class AvatarRendererMixin {
 	private void buzclient$look(Avatar entity, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
 		Look look = entity == Minecraft.getInstance().player && dev.buzclient.sync.SyncClient.DEBUG_AS == null ? BuzClient.get().currentLook() : BuzClient.get().sync().lookFor(entity);
 		state.setData(Look.KEY, look);
+		dev.buzclient.cosmetic.CosmeticParticles.emit(entity, look);
 		if (look != null && look.emote != null) {
 			look.wearing(!state.chestEquipment.isEmpty() && !state.chestEquipment.has(net.minecraft.core.component.DataComponents.GLIDER),
 					!state.legsEquipment.isEmpty() || !state.feetEquipment.isEmpty());

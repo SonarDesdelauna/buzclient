@@ -47,15 +47,15 @@ final class Pets {
 		return PetMotion.now != null && PetMotion.now.perched;
 	}
 
-	/** Angolo di un'ala. Chi è appoggiato le tiene chiuse lungo i fianchi e le apre solo nei salti e nelle piroette. Quella dalla parte della testa del giocatore resta alzata finché l'animale è sulla spalla. */
+	/** Angolo di un'ala. Chi è appoggiato le tiene chiuse lungo i fianchi e le apre solo nei salti e nelle piroette; chi vola le batte tutte e due uguali. */
 	private static float wing(float rest, float flap, float beat, boolean inner) {
 		float angle = rest + 10 * run() - 18 * Math.min(0, climb()) + flap * (1 + 0.3f * run()) * beat;
 		if (perched()) {
 			float open = Math.max(PetMotion.now.free, inner ? 0 : Math.abs(climb()));
 			return -78 + 3 * beat + (angle + 78) * open;
 		}
-		float fold = inner && PetMotion.now != null ? 1 - PetMotion.now.free : 0;
-		return angle + (74 + 8 * beat - angle) * fold;
+		// in volo le due ali battono insieme: la distanza dalla testa tiene già conto delle ali aperte
+		return angle;
 	}
 
 	/** Vale 1 tra {@code at} e {@code at + length} di ogni periodo, con inizio e fine morbidi, altrimenti 0. */

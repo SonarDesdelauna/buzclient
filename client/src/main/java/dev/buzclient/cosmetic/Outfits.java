@@ -261,15 +261,22 @@ final class Outfits {
 		to.add(h, "devil_horns", "Corna da Diavoletto", "Devil Horns", RARE, m -> m.mirrored(() -> m.c(0xA81E2A).cube(2, 7.6f, 0.5f, 2.6f, 2, 2.6f).cube(3.2f, 9.2f, 0.8f, 2, 2.2f, 2).c(0x6A1420).cube(3.6f, 11, 1, 1.4f, 2, 1.4f).c(0x2A0E12).cube(3, 12.6f, 1.2f, 1, 1.4f, 1)));
 		to.add(h, "curved_horns", "Corna di Ariete", "Ram Horns", COMMON, m -> m.mirrored(() -> m.c(0x35303C).cube(3.4f, 6.8f, -1.2f, 2.4f, 2.6f, 2.6f).cube(5, 8, -2, 2.2f, 2.4f, 2.4f).c(0x4A4452).cube(6.4f, 7, -3.4f, 2, 2.4f, 2.2f).cube(6.8f, 4.6f, -3.6f, 1.8f, 2.8f, 2).c(0x6A6272).cube(6.9f, 3.4f, -2.4f, 1.5f, 1.6f, 2).c(0x9A92A4).cube(7, 3.8f, -0.8f, 1.1f, 1.1f, 1.6f)));
 		to.add(h, "flame_crown", "Corona di Fiamme", "Flame Crown", MYTHIC, m -> {
-			m.c(0x3A1A22);
-			ring(m, 7.6f, 10, 1.4f, 1.4f);
+			// cerchio di brace tondo che segue la testa
+			m.c(0x3A1A22).hoop(8.2f, 4, 4.7f, 0.55f, 0.5f, 0);
+			m.glow(0xFF6A1E).hoop(8.75f, 4, 4.7f, 0.3f, 0.12f, 0);
+			// lingue di fuoco morbide: larghe e gialle alla base, sottili e rosse in punta, ognuna tremola per conto suo
 			for (int i = 0; i < 20; i++) {
 				int k = i;
+				float x = -3.6f + i % 5 * 1.8f;
+				float tall = new float[] {3.2f, 4.6f, 6, 4.4f, 3.4f}[i % 5] * (0.9f + noise(i, 7) * 0.25f);
+				float r = 0.95f + noise(i, 2) * 0.3f;
+				float lean = (noise(i, 11) - 0.5f) * 1.2f;
 				m.push().rot(0, i / 5 * 90, 0);
-				float x = -4 + i % 5 * 2;
-				float tall = new float[] {3.4f, 5, 6.4f, 4.6f, 3.2f}[i % 5];
-				m.grow(0, 8.8f, 0, t -> a(1, 0.85f + 0.3f * s(t, 2.2f, k * 0.37f), 1));
-				m.glow(0xF2501E).cube(x - 1, 8.8f, 3.6f, 2, tall * 0.6f, 1.4f).glow(0xFF8A1E).cube(x - 0.7f, 8.8f + tall * 0.6f, 3.8f, 1.4f, tall * 0.4f, 1).glow(0xFFD23E).cube(x - 0.6f, 8.8f, 3.4f, 1.2f, tall * 0.5f, 1.8f).end().pop();
+				m.grow(x, 8.6f, 4.7f, t -> a(1 + 0.08f * s(t, 3.1f, k * 0.53f), 0.82f + 0.3f * s(t, 2.3f, k * 0.37f), 1));
+				m.joint(x, 8.6f, 4.7f, t -> a(6 * s(t, 1.7f, k * 0.29f), 0, 9 * s(t, 1.3f, k * 0.41f)));
+				m.glow(0xFFD94A).to(0xE8381A).tube(x, 8.4f, 4.7f, r, x + lean * 0.3f, 8.6f + tall * 0.3f, 4.8f, r * 0.85f,
+						x + lean, 8.6f + tall * 0.65f, 4.9f, r * 0.45f, x + lean * 0.6f, 8.6f + tall, 4.9f, 0.04f);
+				m.end().end().pop();
 			}
 		});
 		to.add(h, "bunny_ears", "Orecchie da Coniglio", "Bunny Ears", COMMON, m -> {

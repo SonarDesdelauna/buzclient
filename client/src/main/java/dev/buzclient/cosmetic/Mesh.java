@@ -921,8 +921,8 @@ public final class Mesh {
 	 * segue la testa. {@code tr} e {@code ty} sono le semi-larghezze della sezione, {@code bumps} la rende di pelo.
 	 */
 	public Mesh hoop(float y, float n, float radius, float tr, float ty, float bumps) {
-		int seg = radius > 2.5f ? 36 : 18;
-		int tube = tr > 0.5f ? 10 : 6;
+		int seg = radius > 2.5f ? 48 : 24;
+		int tube = tr > 0.5f ? 14 : tr > 0.2f ? 10 : 6;
 		Vector3f[][] p = new Vector3f[seg + 1][tube];
 		Vector3f[] centers = new Vector3f[seg + 1];
 		for (int i = 0; i <= seg; i++) {

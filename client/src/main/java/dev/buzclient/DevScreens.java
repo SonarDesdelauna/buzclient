@@ -401,7 +401,7 @@ final class DevScreens {
 		}
 		mc.player.setXRot(0);
 		mc.player.setYRot(0);
-		dev.buzclient.cosmetic.EmotePlayer.debugWorn = java.util.stream.Stream.of(t < 250 ? "dark_halo" : "halo", "obsidian_dragon", "red_cape")
+		dev.buzclient.cosmetic.EmotePlayer.debugWorn = java.util.stream.Stream.of(t < 250 ? "flame_crown" : "halo", "little_angel")
 				.map(dev.buzclient.cosmetic.Cosmetics::get).toList();
 		boolean front = t < 70 || t >= 250;
 		mc.options.setCameraType(front ? net.minecraft.client.CameraType.THIRD_PERSON_FRONT : net.minecraft.client.CameraType.THIRD_PERSON_BACK);
