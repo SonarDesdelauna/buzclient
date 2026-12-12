@@ -2,7 +2,7 @@
 
 **English:** BuzClient is a free, open-source Fabric client for Minecraft Java Edition with its own launcher and
 installer: redesigned UI, HUD modules, friends and chat, and a "Now Playing" widget with synced lyrics. No cheats.
-Licensed under the MIT License. Download: https://sonardesdelauna.github.io/buzclient/
+Licensed under the MIT License (the bundled Inter font is under the SIL Open Font License 1.1). Download: https://sonardesdelauna.github.io/buzclient/
 
 Build (Windows, JDK 25, Rust stable): `./gradlew build :installer:dist` → `dist/BuzClient-Installer-<version>.exe`
 
