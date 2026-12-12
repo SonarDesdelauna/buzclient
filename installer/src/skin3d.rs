@@ -83,7 +83,7 @@ pub fn paint(ui: &mut egui::Ui, rect: Rect, skin: &Skin) {
     let none = v3(0.0, 0.0, 0.0);
     // saluto: il braccio destro alzato che oscilla, la testa segue appena il gesto
     let wave = (t * 5.0).sin();
-    let arm_r = v3(-0.15, 0.0, -2.55 + 0.32 * wave);
+    let arm_r = v3(-0.15, 0.0, -2.25 + 0.3 * wave);
     let arm_l = v3(-0.05 * swing, 0.0, -0.06 - 0.03 * breath);
     let head_rot = v3(0.04 * breath, 0.12, 0.05 * wave * 0.4);
     let left_arm_uv = if skin.old { (40.0, 16.0) } else { (32.0, 48.0) };

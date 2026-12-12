@@ -541,7 +541,7 @@ impl Launcher {
         p.add(egui::epaint::Shadow { offset: [0, 10], blur: 28, spread: 0, color: Color32::from_black_alpha(110) }.as_shape(hero, CornerRadius::same(20)));
         // lo scenario si muove piano, come una camera che scivola
         let t = fx::time(&ctx);
-        let tex = &self.art[edition];
+        let tex = &self.cover(&ctx, edition);
         let uv = cover_uv(tex.size_vec2(), hero.size(), 0.06, (t * 0.05).sin() * 0.5 + 0.5);
         p.add(egui::epaint::RectShape::filled(hero, CornerRadius::same(20), Color32::WHITE).with_texture(tex.id(), uv));
         let left = Rect::from_min_max(hero.min, pos2(hero.left() + hero.width() * 0.6, hero.bottom()));
