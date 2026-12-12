@@ -1,0 +1,59 @@
+# gradle
+
+.gradle/
+build/
+out/
+classes/
+
+# eclipse
+
+*.launch
+
+# idea
+
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# vscode
+
+.settings/
+.vscode/
+bin/
+.classpath
+.project
+
+# macos
+
+*.DS_Store
+
+# fabric
+
+run/
+
+# java
+
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+
+# BuzClient
+installer/target/
+installer/assets/buzclient.jar
+dist/
+
+# not part of the source repo
+website/
+.claude/
+PROMPT_BuzClient.md
+client/logs/
+logs/
+installer/assets/*.jar
+media-bridge/target/
+node_modules/
+.wrangler/
+.dev.vars
+*.env
+.env*

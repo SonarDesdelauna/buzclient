@@ -1,0 +1,50 @@
+{
+	"required": true,
+	"package": "dev.buzclient.mixin",
+	"compatibilityLevel": "JAVA_${java}",
+	"client": [
+		"AdvancementToastAccessor",
+		"SystemToastMixin",
+		"ToastsMixin",
+		"GuiSetScreenMixin",
+		"MinecraftAccessor",
+		"MinecraftTitleMixin",
+		"MouseHandlerMixin",
+		"BossHealthOverlayAccessor",
+		"CreateWorldScreenInvoker",
+		"ConfirmScreenAccessor",
+		"KeyboardHandlerMixin",
+		"ClientPacketListenerMixin",
+		"ScreenEffectRendererMixin",
+		"ParticleEngineMixin",
+		"MultiPlayerGameModeMixin",
+		"FontAccessor",
+		"CameraMixin",
+		"PlayerMixin",
+		"LocalPlayerMixin",
+		"PlayerModelMixin",
+		"AvatarRendererMixin",
+		"PlayerTabOverlayMixin",
+		"LoadingOverlayMixin",
+		"FontSetMixin",
+		"SmoothFontMixin",
+		"StopReloadMixin",
+		"VanillaBackgroundMixin",
+		"VanillaButtonMixin",
+		"VanillaCheckboxMixin",
+		"VanillaEditBoxMixin",
+		"VanillaListMixin",
+		"VanillaScrollbarMixin",
+		"VanillaSliderMixin",
+		"PauseScreenMixin",
+		"GuiRendererMixin",
+    "GameRendererFovMixin",
+		"MouseHandlerInvoker"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

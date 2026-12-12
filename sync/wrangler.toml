@@ -1,0 +1,11 @@
+name = "buzclient-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "SyncHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncHub"]

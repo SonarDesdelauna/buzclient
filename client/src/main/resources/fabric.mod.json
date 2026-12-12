@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "buzclient",
+	"version": "${version}",
+	"name": "BuzClient",
+	"description": "Client PvP/QoL per Minecraft con HUD personalizzabile e widget musicale Now Playing. Non affiliato a Mojang o Microsoft.",
+	"authors": ["BuzClient"],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/buzclient/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.buzclient.BuzClient"]
+	},
+	"mixins": ["buzclient.mixins.json"],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "${minecraft}",
+		"java": ">=${java}",
+		"fabric-api": "*"
+	}
+}

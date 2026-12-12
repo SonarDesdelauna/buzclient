@@ -1,0 +1,81 @@
+// Versione di Minecraft su cui sono scritti ora i sorgenti in src/: si cambia con i task "Set active project to …".
+stonecutter.active '26.3'
+
+stonecutter.parameters {
+	// Nomi cambiati fra la 1.21.11 e la 26.x. Nei sorgenti si scrive quello della 26.x; il resto si segna con //? if.
+	replacements {
+		string(current.parsed < '26.1') {
+			replace('GuiGraphicsExtractor', 'GuiGraphics')
+			replace('g.text(', 'g.drawString(')
+			replace('g.textWithWordWrap(', 'g.drawWordWrap(')
+			replace('g.item(', 'g.renderItem(')
+			replace('.gui.setScreen(', '.setScreen(')
+			replace('.gui.screen()', '.screen')
+			replace('.gui.overlay()', '.getOverlay()')
+			replace('.gui.hud.getBossOverlay()', '.gui.getBossOverlay()')
+			replace('.gui.hud.getDebugOverlay()', '.getDebugOverlay()')
+			replace('.gui.hud.isHidden()', '.options.hideGui')
+			replace('.gui.toastManager()', '.getToastManager()')
+			replace('.toastManager()', '.getToastManager()')
+			replace('extractBlurredBackground(', 'renderBlurredBackground(')
+			replace('.extractRenderState(g, delta)', '.render(g, delta)')
+			replace('overlay(mc).extractRenderState(g)', 'overlay(mc).render(g)')
+			replace('ScreenEvents.afterExtract(', 'ScreenEvents.afterRender(')
+			replace('VanillaHudElements.MOB_EFFECTS', 'VanillaHudElements.STATUS_EFFECTS')
+			replace('client.keymapping.v1.KeyMappingHelper', 'client.keybinding.v1.KeyBindingHelper')
+			replace('KeyMappingHelper.registerKeyMapping(', 'KeyBindingHelper.registerKeyBinding(')
+			replace('LivingEntityRenderLayerRegistrationCallback', 'LivingEntityFeatureRendererRegistrationCallback')
+			replace('InputConstants.Type.KEYBOARD', 'InputConstants.Type.KEYSYM')
+			replace('InputConstants.isKeyDown(', 'InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), ')
+			replace('com.mojang.blaze3d.Blaze3D.openPath(', 'net.minecraft.util.Util.getPlatform().openPath(')
+			replace('Blaze3D.openUri(', 'net.minecraft.util.Util.getPlatform().openUri(')
+			replace('mc.gameRenderer.mainRenderTarget()', 'mc.getMainRenderTarget()')
+			replace('extractRenderState(g, -1000, -1000, 0)', 'render(g, -1000, -1000, 0)')
+			replace('com.mojang.renderpearl.api.textures.FilterMode', 'com.mojang.blaze3d.textures.FilterMode')
+			replace('net.minecraft.client.gui.Hud;', 'net.minecraft.client.gui.Gui;')
+			replace('Hud.getMobEffectSprite(', 'Gui.getMobEffectSprite(')
+			replace('mc.level.getOverworldClockTime()', 'mc.level.getDayTime()')
+			replace('c.x() + ", " + c.z()', 'c.x + ", " + c.z')
+			replace('com.mojang.authlib.services.ProfileResult', 'com.mojang.authlib.yggdrasil.ProfileResult')
+			replace('components.PlayerFaceExtractor', 'components.PlayerFaceRenderer')
+			replace('PlayerFaceExtractor.extractRenderState(', 'PlayerFaceRenderer.draw(')
+			replace('mc.gameRenderer.lighting()', 'mc.gameRenderer.getLighting()')
+			replace('void extractRenderState(', 'void render(')
+			replace('super.extractRenderState(', 'super.render(')
+			replace('void extractBackground(', 'void renderBackground(')
+			replace('pose.rotate(new Quaternionf()', 'pose.mulPose(new Quaternionf()')
+		}
+	}
+}
+
+// ---- bridge musica (Rust): lo stesso exe va nel jar di ogni versione
+def bridgeDir = rootProject.file('media-bridge')
+def bridgeExe = new File(bridgeDir, 'target/release/buz-media-bridge.exe')
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+def hasCargo = { ->
+	try {
+		def p = ['cargo', '--version'].execute()
+		p.waitFor()
+		return p.exitValue() == 0
+	} catch (Exception ignored) {
+		return false
+	}
+}
+
+def buildMediaBridge = tasks.register('buildMediaBridge', Exec) {
+	description = 'Compila il bridge SMTC (Rust) in release.'
+	onlyIf { isWindows && hasCargo() }
+	workingDir bridgeDir
+	commandLine 'cargo', 'build', '--release', '--quiet'
+	inputs.dir(new File(bridgeDir, 'src'))
+	inputs.files(new File(bridgeDir, 'Cargo.toml'), new File(bridgeDir, 'Cargo.lock'))
+	outputs.file(bridgeExe)
+}
+
+def testMediaBridge = tasks.register('testMediaBridge', Exec) {
+	description = 'Esegue i test Rust del bridge.'
+	onlyIf { isWindows && hasCargo() }
+	workingDir bridgeDir
+	commandLine 'cargo', 'test', '--release', '--quiet'
+}
+

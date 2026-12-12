@@ -1,0 +1,30 @@
+[package]
+name = "buz-media-bridge"
+version = "0.1.0"
+edition = "2024"
+description = "Ponte fra i controlli multimediali di Windows (SMTC) e BuzClient, via stdin/stdout"
+
+[dependencies]
+base64 = "0.23.1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp"] }
+serde_json = "1.0.154"
+
+[target.'cfg(windows)'.dependencies]
+windows-future = "0.3"
+windows = { version = "0.62", features = [
+	"Foundation",
+	"Foundation_Collections",
+	"Media",
+	"Media_Control",
+	"Storage",
+	"Storage_Streams",
+	"Win32_System_WinRT",
+	"Win32_System_Console",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

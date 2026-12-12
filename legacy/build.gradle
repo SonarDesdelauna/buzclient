@@ -1,0 +1,60 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'legacy-looming' version "${loom_version}"
+}
+
+// la versione della mod è la stessa del resto di BuzClient
+def rootProps = new Properties()
+file('../gradle.properties').withInputStream { rootProps.load(it) }
+version = "${rootProps.mod_version}+1.8.9"
+group = rootProps.maven_group
+base { archivesName = 'buzclient' }
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	mappings(legacy.yarn(minecraft_version, yarn_build))
+	modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+	// la 1.8.9 non ha JOML: serve al codice dei cosmetici condiviso con le altre versioni
+	implementation 'org.joml:joml:1.10.8'
+	include 'org.joml:joml:1.10.8'
+}
+
+// i cosmetici sono gli stessi delle altre versioni: si copiano i file che non dipendono da Minecraft
+def shared = ['BentLimb', 'CapeSway', 'Collectible', 'Cosmetic', 'CosmeticText', 'Cosmetics', 'Emote', 'Emotes',
+		'Material', 'Mesh', 'MeshRaster', 'Outfits', 'PetMotion', 'Pets', 'Pose', 'Rarity', 'Wardrobe']
+def sharedDir = layout.buildDirectory.dir('generated/shared')
+def copyShared = tasks.register('copyShared', Sync) {
+	from('../client/src/main/java/dev/buzclient/cosmetic') {
+		shared.each { include "${it}.java" }
+		into 'dev/buzclient/cosmetic'
+	}
+	from('../client/src/main/java/dev/buzclient/sync') {
+		include 'SyncState.java'
+		include 'Friends.java'
+		into 'dev/buzclient/sync'
+	}
+	into sharedDir
+}
+sourceSets.main.java.srcDir(copyShared)
+
+processResources {
+	inputs.property 'version', rootProps.mod_version
+	filesMatching('fabric.mod.json') { expand version: rootProps.mod_version }
+}
+
+java {
+	toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+loom {
+	runs {
+		client {
+			runDir = 'run'
+			// solo per le prove: BUZ_DEV_NAME=TestBob avvia il gioco di sviluppo con quel nome
+			if (System.getenv('BUZ_DEV_NAME')) {
+				programArgs('--username', System.getenv('BUZ_DEV_NAME'))
+			}
+		}
+	}
+}

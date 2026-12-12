@@ -1,0 +1,14 @@
+// BuzClient per Minecraft 1.8.9: progetto a parte perché Legacy Fabric vuole la sua versione di Loom.
+pluginManagement {
+	repositories {
+		maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+		maven { name = 'Legacy Fabric'; url = 'https://maven.legacyfabric.net/' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+plugins {
+	// scarica da solo un Java 8 per avviare il gioco in sviluppo
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+rootProject.name = 'buzclient-legacy'

@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "dev.buzclient.legacy.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["GameRendererMixin", "InGameHudMixin", "KeyBindingMixin", "MinecraftClientMixin", "PlayerEntityRendererMixin", "UserCacheMixin", "I18nMixin", "PlayerEntityModelMixin", "PlayerDanceRootMixin", "PlayerListHudMixin"],
+	"injectors": { "defaultRequire": 1 }
+}

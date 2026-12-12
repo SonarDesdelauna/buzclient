@@ -1,0 +1,121 @@
+plugins {
+	// applica la variante di Loom adatta alla versione di Minecraft
+	id 'dev.kikugie.loom-back-compat'
+}
+
+// Questo script vale per ogni versione in versions/<mc>; i sorgenti condivisi stanno in client/src.
+def mc = sc.current.version
+def modern = !mc.startsWith('1.')
+def javaVersion = modern ? 25 : 21
+def fabricApi = [
+	'1.21.11': '0.141.7+1.21.11',
+	'26.3'   : rootProject.fabric_api_version,
+][mc]
+def modDir = project.parent.projectDir
+
+version = "${rootProject.mod_version}+${mc}"
+
+base {
+	archivesName = 'buzclient'
+}
+
+repositories {
+	mavenCentral()
+}
+
+loom {
+	mods {
+		buzclient {
+			sourceSet sourceSets.main
+		}
+	}
+	runConfigs.all {
+		runDirectory = new File(modDir, 'run')
+		// solo per le prove: BUZ_DEV_NAME=TestAlice avvia il gioco di sviluppo con quel nome
+		if (name == 'client' && System.getenv('BUZ_DEV_NAME')) {
+			programArgs('--username', System.getenv('BUZ_DEV_NAME'))
+		}
+		// solo per le prove: BUZ_DEV_JFR=<file.jfr> registra un profilo con Java Flight Recorder
+		if (name == 'client' && System.getenv('BUZ_DEV_JFR')) {
+			vmArgs("-XX:StartFlightRecording=filename=${System.getenv('BUZ_DEV_JFR')},settings=profile")
+		}
+		// solo per le prove: BUZ_DEV_JOIN=localhost entra subito in quel server
+		if (name == 'client' && System.getenv('BUZ_DEV_JOIN')) {
+			programArgs('--quickPlayMultiplayer', System.getenv('BUZ_DEV_JOIN'))
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mc}"
+	loomx.applyMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
+
+	testImplementation platform('org.junit:junit-bom:5.13.4')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = javaVersion
+}
+
+// ---- bridge musica (Rust, solo Windows x64) ----------------------------------------------------------
+// cargo build --release in ../media-bridge, poi l'exe e il suo SHA-256 finiscono nelle risorse del jar in
+// assets/buzclient/native/windows-x64/. Senza cargo (o fuori da Windows) il jar si compila lo stesso, senza
+// widget musica funzionante.
+def bridgeDir = rootProject.file('media-bridge')
+def bridgeExe = new File(bridgeDir, 'target/release/buz-media-bridge.exe')
+def bridgeOut = layout.buildDirectory.dir('generated/media-bridge')
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+// compilato una volta sola nel progetto :client (stonecutter.gradle), poi copiato nel jar di ogni versione
+def buildMediaBridge = project.parent.tasks.named('buildMediaBridge')
+def testMediaBridge = project.parent.tasks.named('testMediaBridge')
+
+def bundleMediaBridge = tasks.register('bundleMediaBridge') {
+	description = "Copia l'exe del bridge e il suo SHA-256 nelle risorse del mod."
+	dependsOn buildMediaBridge
+	inputs.files(bridgeExe).optional()
+	outputs.dir(bridgeOut)
+	doLast {
+		def dir = bridgeOut.get().dir('assets/buzclient/native/windows-x64').asFile
+		dir.mkdirs()
+		if (!bridgeExe.isFile()) {
+			logger.warn('[BuzClient] bridge musica non compilato: il widget musica non funzionerà in questo jar')
+			return
+		}
+		def target = new File(dir, 'buz-media-bridge.exe')
+		target.bytes = bridgeExe.bytes
+		def sha = java.security.MessageDigest.getInstance('SHA-256').digest(target.bytes).encodeHex().toString()
+		new File(dir, 'buz-media-bridge.exe.sha256').text = sha + '  buz-media-bridge.exe' + System.lineSeparator()
+	}
+}
+
+sourceSets.main.resources.srcDir(bridgeOut)
+tasks.named('check') { dependsOn testMediaBridge }
+
+processResources {
+	dependsOn bundleMediaBridge
+	def props = [version: rootProject.mod_version, minecraft: modern ? "~${mc}" : mc, loader_version: rootProject.loader_version, java: javaVersion]
+	inputs.properties props
+	filesMatching(['fabric.mod.json', 'buzclient.mixins.json']) {
+		expand props
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.toVersion(javaVersion)
+	targetCompatibility = JavaVersion.toVersion(javaVersion)
+}
+
+test {
+	useJUnitPlatform()
+	// test di rete (LRCLIB) solo su richiesta: -Pbuz.network=true
+	systemProperty 'buz.network', project.findProperty('buz.network') ?: 'false'
+	testLogging { showStandardStreams = project.hasProperty('buz.network') }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs += ['-Xmaxerrs', '5000']
+}

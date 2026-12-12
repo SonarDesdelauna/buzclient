@@ -1,0 +1,64 @@
+// L'installer è scritto in Rust (un solo .exe, senza bisogno di Java installato).
+// Gradle orchestra la build: compila la mod, la copia in assets/ e invoca cargo.
+//
+//   ./gradlew :installer:dist   ->  dist/BuzClient-Installer-<versione>.exe
+
+def newMc = rootProject.property('minecraft_version')
+def oldMc = rootProject.property('old_minecraft_version')
+evaluationDependsOn(":client:${newMc}")
+evaluationDependsOn(":client:${oldMc}")
+def newJar = project(":client:${newMc}").tasks.named('jar')
+// la 1.21 usa i nomi Mojang solo in sviluppo: nel gioco vero serve il jar rimappato
+def oldJar = project(":client:${oldMc}").tasks.named('remapJar')
+
+// la 1.8.9 è un progetto Gradle a parte (Legacy Fabric vuole la sua versione di Loom)
+tasks.register('legacyJar', GradleBuild) {
+	dir = rootProject.file('legacy')
+	tasks = ['remapJar']
+}
+
+tasks.register('copyModJar', Copy) {
+	dependsOn 'legacyJar'
+	from(rootProject.file("legacy/build/libs/buzclient-${rootProject.property('mod_version')}+1.8.9.jar")) { rename { 'buzclient-1.8.9.jar' } }
+	group = 'buzclient'
+	description = "Copia i jar della mod (uno per versione di Minecraft) in installer/assets per incorporarli nell'exe"
+	into(layout.projectDirectory.dir('assets'))
+	from(newJar.flatMap { it.archiveFile }) { rename { 'buzclient.jar' } }
+	from(oldJar.flatMap { it.archiveFile }) { rename { 'buzclient-old.jar' } }
+}
+
+tasks.register('cargoTest', Exec) {
+	group = 'buzclient'
+	description = 'Esegue i test Rust dell\'installer'
+	dependsOn 'copyModJar'
+	workingDir = projectDir
+	commandLine 'cargo', 'test', '--release'
+}
+
+tasks.register('cargoBuild', Exec) {
+	group = 'buzclient'
+	description = 'Compila l\'installer in modalità release'
+	dependsOn 'copyModJar'
+	inputs.dir('src')
+	inputs.file('build.rs')
+	inputs.file('Cargo.toml')
+	inputs.file('assets/buzclient.jar')
+	inputs.file('assets/buzclient-old.jar')
+	inputs.file('assets/buzclient-1.8.9.jar')
+	inputs.dir(rootProject.file('client/src/main/resources/assets/buzclient/textures/title'))
+	inputs.dir(rootProject.file('branding'))
+	inputs.file(rootProject.file('gradle.properties'))
+	outputs.file('target/release/buzclient-installer.exe')
+	workingDir = projectDir
+	commandLine 'cargo', 'build', '--release'
+}
+
+tasks.register('dist', Copy) {
+	group = 'buzclient'
+	description = 'Crea dist/BuzClient-Installer-<versione>.exe'
+	dependsOn 'cargoTest', 'cargoBuild'
+	def ver = rootProject.property('mod_version')
+	from(layout.projectDirectory.file('target/release/buzclient-installer.exe'))
+	into(rootProject.layout.projectDirectory.dir('dist'))
+	rename { "BuzClient-Installer-${ver}.exe" }
+}

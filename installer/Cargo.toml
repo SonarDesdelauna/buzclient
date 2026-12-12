@@ -1,0 +1,24 @@
+[package]
+name = "buzclient-installer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+base64 = "0.23.1"
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+rfd = "0.18.0"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+sha2 = "0.11.1"
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+ureq = "3.5.2"
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

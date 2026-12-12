@@ -1,0 +1,19 @@
+// Configurazione comune a tutti i sottoprogetti di BuzClient.
+subprojects {
+	group = rootProject.property('maven_group')
+	version = rootProject.property('mod_version')
+
+	tasks.withType(JavaCompile).configureEach {
+		it.options.encoding = 'UTF-8'
+		it.options.release = 25
+	}
+}
+
+// Exe Rust da distribuire: runtime C incluso (partono anche senza Visual C++) e senza i percorsi di chi compila.
+subprojects {
+	tasks.withType(Exec).configureEach {
+		def flags = ['-Ctarget-feature=+crt-static', "--remap-path-prefix=${System.getProperty('user.home')}=home"].join('\u001f')
+		environment 'CARGO_ENCODED_RUSTFLAGS', flags
+		inputs.property 'rustflags', flags
+	}
+}

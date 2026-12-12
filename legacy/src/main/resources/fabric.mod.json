@@ -1,0 +1,14 @@
+{
+	"schemaVersion": 1,
+	"id": "buzclient",
+	"version": "${version}",
+	"name": "BuzClient",
+	"description": "BuzClient per Minecraft 1.8.9: HUD e strumenti PvP essenziali.",
+	"authors": ["BuzClient"],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/buzclient/icon.png",
+	"environment": "client",
+	"entrypoints": { "client": ["dev.buzclient.legacy.BuzLegacy"] },
+	"mixins": ["buzclient.mixins.json"],
+	"depends": { "fabricloader": ">=0.18.0", "minecraft": "1.8.9" }
+}

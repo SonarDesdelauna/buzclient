@@ -1,0 +1,41 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		maven {
+			name = 'KikuGie'
+			url = 'https://maven.kikugie.dev/releases'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+plugins {
+	// una sola mod per più versioni di Minecraft: le righe che cambiano sono segnate con //? nei sorgenti
+	id 'dev.kikugie.stonecutter' version '0.10.1'
+	// sceglie la variante di Loom giusta per le versioni offuscate (1.21) e per quelle senza offuscamento (26.x)
+	id 'dev.kikugie.loom-back-compat' version '0.4.3'
+}
+
+stonecutter {
+	create(':client') {
+		versions '1.21.11', '26.3'
+		vcsVersion = '26.3'
+	}
+}
+
+// loom-back-compat carica Loom nel buildscript di ogni progetto: servono i depositi da cui scaricarlo
+gradle.beforeProject { p ->
+	p.buildscript.repositories {
+		maven { url = 'https://maven.fabricmc.net/' }
+		gradlePluginPortal()
+	}
+}
+
+rootProject.name = 'BuzClient'
+
+include 'client'
+include 'installer'

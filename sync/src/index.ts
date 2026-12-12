@@ -1,0 +1,141 @@
+// BuzClient Sync su Cloudflare: un solo Durable Object tiene tutte le connessioni WebSocket.
+// Usa la "hibernation": mentre nessuno scrive, Cloudflare non fa pagare il tempo di attesa.
+import { DurableObject } from "cloudflare:workers";
+import { Hub, keyVerify, MAILBOX_MAX, MAILBOX_MS, newData, type Data, type Peer, type Store, type Verify } from "./protocol.ts";
+import MOJANG_KEYS from "./mojang-keys.json";
+
+interface Env {
+	HUB: DurableObjectNamespace<SyncHub>;
+	/** Solo in locale (file .dev.vars, mai pubblicato): accetta account finti "Test…" senza chiedere a Mojang. */
+	SYNC_TEST?: string;
+}
+
+const testVerify: Verify = async (m) => {
+	const name = String(m.name);
+	if (!name.startsWith("Test")) return null;
+	const hex = [...new TextEncoder().encode(name)].map((b) => b.toString(16).padStart(2, "0")).join("");
+	return hex.padEnd(32, "0").slice(0, 32);
+};
+
+export default {
+	async fetch(request: Request, env: Env): Promise<Response> {
+		const url = new URL(request.url);
+		if (url.pathname === "/") return new Response("BuzClient Sync\n");
+		if (url.pathname !== "/v1") return new Response("Non trovato\n", { status: 404 });
+		if (request.headers.get("Upgrade") !== "websocket") return new Response("Serve un WebSocket\n", { status: 426 });
+		return env.HUB.get(env.HUB.idFromName("main")).fetch(request);
+	},
+};
+
+function random(): string {
+	const b = new Uint8Array(16);
+	crypto.getRandomValues(b);
+	return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Amici su disco: il database SQLite del Durable Object. */
+class SqlStore implements Store {
+	constructor(private sql: SqlStorage) {
+		sql.exec("CREATE TABLE IF NOT EXISTS players (uuid TEXT PRIMARY KEY, name TEXT NOT NULL, seen INTEGER NOT NULL)");
+		sql.exec("CREATE TABLE IF NOT EXISTS links (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b))");
+		sql.exec("CREATE INDEX IF NOT EXISTS links_b ON links (b)");
+		sql.exec("CREATE TABLE IF NOT EXISTS mail (id INTEGER PRIMARY KEY, recipient TEXT NOT NULL, sender TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
+		sql.exec("CREATE INDEX IF NOT EXISTS mail_recipient ON mail (recipient)");
+	}
+	seen(uuid: string, name: string, now: number): void {
+		this.sql.exec("INSERT INTO players (uuid, name, seen) VALUES (?, ?, ?) ON CONFLICT (uuid) DO UPDATE SET name = excluded.name, seen = excluded.seen", uuid, name, now);
+	}
+	name(uuid: string): string | null {
+		const row = this.sql.exec<{ name: string }>("SELECT name FROM players WHERE uuid = ?", uuid).toArray()[0];
+		return row?.name ?? null;
+	}
+	nameIfNew(uuid: string, name: string): void {
+		this.sql.exec("INSERT OR IGNORE INTO players (uuid, name, seen) VALUES (?, ?, 0)", uuid, name);
+	}
+	links(uuid: string) {
+		const out = this.sql.exec<{ b: string }>("SELECT b FROM links WHERE a = ?", uuid).toArray().map((r) => r.b);
+		const inc = this.sql.exec<{ a: string }>("SELECT a FROM links WHERE b = ?", uuid).toArray().map((r) => r.a);
+		return { out, in: inc };
+	}
+	link(from: string, to: string): void {
+		this.sql.exec("INSERT OR IGNORE INTO links (a, b) VALUES (?, ?)", from, to);
+	}
+	unlink(a: string, b: string): void {
+		this.sql.exec("DELETE FROM links WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)", a, b, b, a);
+	}
+	forget(uuid: string): void {
+		this.sql.exec("DELETE FROM links WHERE a = ? OR b = ?", uuid, uuid);
+		this.sql.exec("DELETE FROM players WHERE uuid = ?", uuid);
+		this.sql.exec("DELETE FROM mail WHERE recipient = ? OR sender = ?", uuid, uuid);
+	}
+	queue(to: string, from: string, name: string, text: string, at: number): boolean {
+		const n = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mail WHERE recipient = ?", to).toArray()[0].n;
+		if (n >= MAILBOX_MAX) return false;
+		this.sql.exec("INSERT INTO mail (recipient, sender, name, text, at) VALUES (?, ?, ?, ?, ?)", to, from, name, text, at);
+		return true;
+	}
+	take(to: string, now: number) {
+		const rows = this.sql.exec<{ sender: string; name: string; text: string; at: number }>("SELECT sender, name, text, at FROM mail WHERE recipient = ? ORDER BY id", to).toArray();
+		this.sql.exec("DELETE FROM mail WHERE recipient = ?", to);
+		return rows.filter((r) => now - r.at < MAILBOX_MS).map((r) => ({ from: r.sender, name: r.name, text: r.text, at: r.at }));
+	}
+}
+
+export class SyncHub extends DurableObject<Env> {
+	private hub = new Hub(
+		() => this.ctx.getWebSockets().map((ws) => this.peer(ws)),
+		this.env.SYNC_TEST === "1" ? testVerify : keyVerify(MOJANG_KEYS),
+		Date.now,
+		new SqlStore(this.ctx.storage.sql),
+	);
+	private cache = new WeakMap<WebSocket, Peer>();
+
+	private peer(ws: WebSocket): Peer {
+		let p = this.cache.get(ws);
+		if (!p) {
+			const data = (ws.deserializeAttachment() as Data | null) ?? newData(Date.now(), random);
+			p = {
+				data,
+				send: (m) => {
+					try {
+						ws.send(JSON.stringify(m));
+					} catch {
+						// connessione già chiusa: niente da fare
+					}
+				},
+				close: (code, reason) => {
+					try {
+						ws.close(code, reason);
+					} catch {
+						// già chiusa
+					}
+				},
+				save: () => ws.serializeAttachment(p!.data),
+			};
+			this.cache.set(ws, p);
+		}
+		return p;
+	}
+
+	async fetch(): Promise<Response> {
+		const [client, server] = Object.values(new WebSocketPair());
+		this.ctx.acceptWebSocket(server);
+		server.serializeAttachment(newData(Date.now(), random));
+		this.hub.opened(this.peer(server));
+		return new Response(null, { status: 101, webSocket: client });
+	}
+
+	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		const p = this.peer(ws);
+		if (typeof message !== "string") return p.close(1003, "solo testo");
+		await this.hub.message(p, message);
+	}
+
+	async webSocketClose(ws: WebSocket): Promise<void> {
+		this.hub.closed(this.peer(ws));
+	}
+
+	async webSocketError(ws: WebSocket): Promise<void> {
+		this.hub.closed(this.peer(ws));
+	}
+}
