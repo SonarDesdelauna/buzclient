@@ -5,6 +5,7 @@
 mod i18n;
 mod app;
 mod auth;
+mod covers;
 mod faces;
 mod friends;
 mod fx;
@@ -12,6 +13,7 @@ mod game;
 mod install;
 mod launcher;
 mod net;
+mod skin3d;
 mod update;
 mod win;
 

@@ -7,17 +7,26 @@ use eframe::egui::{self, Color32, CornerRadius, Rect, TextureHandle};
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 
+/// La skin intera, per il modello 3D.
+#[derive(Clone)]
+pub struct Skin {
+    pub texture: TextureHandle,
+    pub slim: bool,
+    /// Skin vecchia 64×32: senza braccio e gamba sinistri e senza strati esterni del corpo.
+    pub old: bool,
+}
+
 enum Face {
     Loading,
-    /// Faccia e figura intera vista da davanti.
-    Ready(TextureHandle, TextureHandle),
+    /// Faccia, figura intera vista da davanti e skin completa (con braccia sottili o no).
+    Ready(TextureHandle, TextureHandle, Skin),
     Missing,
 }
 
 pub struct Faces {
     map: HashMap<String, Face>,
-    tx: Sender<(String, Option<(egui::ColorImage, egui::ColorImage)>)>,
-    rx: Receiver<(String, Option<(egui::ColorImage, egui::ColorImage)>)>,
+    tx: Sender<(String, Option<(egui::ColorImage, egui::ColorImage, egui::ColorImage, bool)>)>,
+    rx: Receiver<(String, Option<(egui::ColorImage, egui::ColorImage, egui::ColorImage, bool)>)>,
 }
 
 impl Faces {
@@ -48,18 +57,27 @@ impl Faces {
         }
     }
 
-    /// Figura intera (16×32 pixel di skin) di `uuid`, se è già arrivata.
-    pub fn body(&mut self, ctx: &egui::Context, uuid: &str) -> Option<TextureHandle> {
-        self.texture(ctx, uuid, true)
+    /// Skin intera di `uuid` per il modello 3D, se è già arrivata.
+    pub fn skin(&mut self, ctx: &egui::Context, uuid: &str) -> Option<Skin> {
+        let _ = self.texture(ctx, uuid, false)?;
+        let uuid = uuid.replace('-', "").to_ascii_lowercase();
+        match self.map.get(&uuid) {
+            Some(Face::Ready(_, _, skin)) => Some(skin.clone()),
+            _ => None,
+        }
     }
 
     fn texture(&mut self, ctx: &egui::Context, uuid: &str, body: bool) -> Option<TextureHandle> {
         while let Ok((id, img)) = self.rx.try_recv() {
             let face = match img {
-                Some((face, whole)) => Face::Ready(
-                    ctx.load_texture(format!("face-{id}"), face, egui::TextureOptions::NEAREST),
-                    ctx.load_texture(format!("body-{id}"), whole, egui::TextureOptions::NEAREST),
-                ),
+                Some((face, whole, skin, slim)) => {
+                    let old = skin.size[1] * 2 == skin.size[0];
+                    Face::Ready(
+                        ctx.load_texture(format!("face-{id}"), face, egui::TextureOptions::NEAREST),
+                        ctx.load_texture(format!("body-{id}"), whole, egui::TextureOptions::NEAREST),
+                        Skin { texture: ctx.load_texture(format!("skin-{id}"), skin, egui::TextureOptions::NEAREST), slim, old },
+                    )
+                }
                 None => Face::Missing,
             };
             self.map.insert(id, face);
@@ -69,7 +87,7 @@ impl Faces {
             return None;
         }
         match self.map.get(&uuid) {
-            Some(Face::Ready(face, whole)) => Some(if body { whole.clone() } else { face.clone() }),
+            Some(Face::Ready(face, whole, _)) => Some(if body { whole.clone() } else { face.clone() }),
             Some(_) => None,
             None => {
                 self.map.insert(uuid.clone(), Face::Loading);
@@ -85,7 +103,7 @@ impl Faces {
     }
 }
 
-fn fetch(uuid: &str) -> Result<(egui::ColorImage, egui::ColorImage), String> {
+fn fetch(uuid: &str) -> Result<(egui::ColorImage, egui::ColorImage, egui::ColorImage, bool), String> {
     let agent = net::agent();
     let profile = net::get_json(&agent, &format!("https://sessionserver.mojang.com/session/minecraft/profile/{uuid}"))?;
     let value = profile["properties"].as_array().and_then(|p| p.iter().find(|p| p["name"] == "textures"))
@@ -100,7 +118,18 @@ fn fetch(uuid: &str) -> Result<(egui::ColorImage, egui::ColorImage), String> {
     }
     let slim = textures["textures"]["SKIN"]["metadata"]["model"] == "slim";
     let png = net::get_bytes(&agent, &url, 512 * 1024)?;
-    Ok((face(&png)?, body(&png, slim)?))
+    let full = image::load_from_memory_with_format(&png, image::ImageFormat::Png).map_err(|e| e.to_string())?.to_rgba8();
+    let mut full = image::imageops::resize(&full, 64, if full.height() * 2 == full.width() { 32 } else { 64 }, image::imageops::FilterType::Nearest);
+    // come in Minecraft: uno strato del cappello tutto pieno nelle skin vecchie non si disegna
+    if !hat_layer(&full, 1) {
+        for y in 0..16 {
+            for x in 32..64 {
+                full.get_pixel_mut(x, y).0[3] = 0;
+            }
+        }
+    }
+    let skin = egui::ColorImage::from_rgba_unmultiplied([64, full.height() as usize], full.as_raw());
+    Ok((face(&png)?, body(&png, slim)?, skin, slim))
 }
 
 /// Come fa Minecraft con le skin vecchie: se lo strato del cappello è tutto pieno (spesso nero), non si disegna.
@@ -202,7 +231,7 @@ mod online {
     #[test]
     #[ignore]
     fn fetches_a_real_face() {
-        let (face, body) = super::fetch("069a79f444e94726a5befca90e38aaf5").unwrap();
+        let (face, body, _, _) = super::fetch("069a79f444e94726a5befca90e38aaf5").unwrap();
         assert_eq!(body.size, [16, 32]);
         assert_eq!(face.size, [8, 8]);
     }

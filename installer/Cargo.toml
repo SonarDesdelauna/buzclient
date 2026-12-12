@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 base64 = "0.23.1"
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts"] }
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 rfd = "0.18.0"
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }

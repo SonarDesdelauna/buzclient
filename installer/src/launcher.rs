@@ -117,6 +117,10 @@ pub struct Launcher {
     logo: egui::TextureHandle,
     /// Uno scenario per ogni versione, nello stesso ordine di EDITIONS.
     art: Vec<egui::TextureHandle>,
+    /// Sfumatura da opaco a trasparente, per scurire i riquadri arrotondati senza uscire dagli angoli.
+    ramp: egui::TextureHandle,
+    /// Copertine ufficiali delle versioni, scaricate da Mojang.
+    covers: crate::covers::Covers,
     target: Target,
     mc_dir: PathBuf,
     total_mb: u64,
@@ -161,9 +165,14 @@ impl Launcher {
             let (rgba, w, h) = crate::decode_png(png);
             ctx.load_texture(format!("art-{i}"), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR)
         }).collect();
+        let ramp: Vec<Color32> = (0..256).map(|i| Color32::from_white_alpha(((1.0 - i as f32 / 255.0).powf(1.4) * 255.0) as u8)).collect();
+        let ramp = ctx.load_texture("ramp", egui::ColorImage { size: [256, 1], source_size: vec2(256.0, 1.0), pixels: ramp }, egui::TextureOptions::LINEAR);
+        let covers = crate::covers::Covers::start(ctx.clone(), target.data.join("covers"), EDITIONS.iter().map(|e| e.mc).collect());
         Self {
             logo,
             art,
+            ramp,
+            covers,
             mc_dir,
             total_mb,
             settings: {
@@ -529,14 +538,14 @@ impl Launcher {
         let edition = EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0);
         let hero = Rect::from_min_size(r.min + vec2(0.0, 40.0), vec2(r.width(), (r.height() * 0.58).max(250.0)));
         let p = ui.painter().clone();
-        p.rect_filled(hero.translate(vec2(0.0, 8.0)), 20.0, Color32::from_black_alpha(70));
+        p.add(egui::epaint::Shadow { offset: [0, 10], blur: 28, spread: 0, color: Color32::from_black_alpha(110) }.as_shape(hero, CornerRadius::same(20)));
         // lo scenario si muove piano, come una camera che scivola
         let t = fx::time(&ctx);
         let tex = &self.art[edition];
         let uv = cover_uv(tex.size_vec2(), hero.size(), 0.06, (t * 0.05).sin() * 0.5 + 0.5);
         p.add(egui::epaint::RectShape::filled(hero, CornerRadius::same(20), Color32::WHITE).with_texture(tex.id(), uv));
         let left = Rect::from_min_max(hero.min, pos2(hero.left() + hero.width() * 0.6, hero.bottom()));
-        fx::hgradient(&p.with_clip_rect(hero.shrink(1.0)), left, Color32::from_black_alpha(170), Color32::TRANSPARENT);
+        self.shade(&p, hero, 20, 175, left.width() / hero.width());
         p.rect_stroke(hero, 20.0, Stroke::new(1.0, Color32::from_white_alpha(16)), egui::StrokeKind::Inside);
 
         let k = fx::appear(&ctx, ui.scope_id().with(("hero", edition)), 0.0);
@@ -557,18 +566,11 @@ impl Launcher {
 
         // il giocatore in piedi sul bordo destro, un po' fuori dal riquadro
         if let Some(a) = self.accounts.selected().cloned()
-            && let Some(body) = self.faces.body(&ctx, &a.uuid)
+            && let Some(skin) = self.faces.skin(&ctx, &a.uuid)
         {
-            let h = (hero.height() + 6.0).min(hero.bottom() - ui.max_rect().top() - 40.0);
-            let w = h / 2.0;
-            let breathe = (t * 1.4).sin() * 2.0;
-            let fig = Rect::from_min_size(pos2(hero.right() - w - 46.0, hero.bottom() - h - 6.0 + breathe), vec2(w, h));
-            p.add(egui::Shape::ellipse_filled(pos2(fig.center().x, hero.bottom() - 10.0), vec2(w * 0.55, 8.0), Color32::from_black_alpha(90)));
-            egui::Image::new(&body).paint_at(ui, fig);
-            let tag = p.layout_no_wrap(a.name.clone(), FontId::proportional(13.0), Color32::WHITE);
-            let tag_r = Rect::from_center_size(pos2(fig.center().x, fig.top() - 18.0), tag.size() + vec2(18.0, 8.0));
-            p.rect_filled(tag_r, 7.0, Color32::from_black_alpha(150));
-            p.galley(tag_r.center() - tag.size() / 2.0, tag, Color32::WHITE);
+            let h = (hero.height() + 10.0).min(hero.bottom() - ui.max_rect().top() - 30.0);
+            let fig = Rect::from_min_size(pos2(hero.right() - h * 0.62 - 30.0, hero.bottom() - h - 4.0), vec2(h * 0.62, h));
+            crate::skin3d::paint(ui, fig, ui.scope_id().with("skin3d"), &skin, &a.name);
         }
 
         p.text(r.left_top(), Align2::LEFT_TOP, match self.accounts.selected() {
@@ -592,6 +594,12 @@ impl Launcher {
         ui.scope_builder(UiBuilder::new().max_rect(status), |ui| self.status(ui));
     }
 
+    /// Ombra da sinistra verso destra dentro un riquadro arrotondato: piena a sinistra, sparisce a `reach` (0..1) della larghezza.
+    fn shade(&self, p: &egui::Painter, rect: Rect, radius: u8, alpha: u8, reach: f32) {
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0 / reach.max(0.05), 1.0));
+        p.add(egui::epaint::RectShape::filled(rect, CornerRadius::same(radius), Color32::from_black_alpha(alpha)).with_texture(self.ramp.id(), uv));
+    }
+
     fn choose(&mut self, i: usize) {
         if self.job == Job::Idle && self.settings.mc != EDITIONS[i].mc {
             self.settings.mc = EDITIONS[i].mc;
@@ -601,20 +609,26 @@ impl Launcher {
     }
 
     /// Scheda di una versione con lo scenario dietro; `wide` per la fila della home, altrimenti verticale. Vero se cliccata.
-    fn edition_card(&self, ui: &mut egui::Ui, rect: Rect, i: usize, wide: bool) -> bool {
+    /// Copertina ufficiale della versione `i`, o lo scenario di BuzClient finché non c'è.
+    fn cover(&mut self, ctx: &egui::Context, i: usize) -> egui::TextureHandle {
+        self.covers.get(ctx, EDITIONS[i].mc).unwrap_or_else(|| self.art[i].clone())
+    }
+
+    fn edition_card(&mut self, ui: &mut egui::Ui, rect: Rect, i: usize, wide: bool) -> bool {
         let ctx = ui.ctx().clone();
         let resp = ui.interact(rect, ui.scope_id().with(("card", i, wide)), Sense::click());
         let hover = ctx.animate_bool_with_time(ui.scope_id().with(("card-h", i, wide)), resp.hovered(), 0.18);
         let on = ctx.animate_bool_with_time(ui.scope_id().with(("card-a", i, wide)), self.settings.mc == EDITIONS[i].mc, 0.2);
         let rect = rect.expand(2.0 * hover);
         let p = ui.painter().clone();
-        let tex = &self.art[i];
+        let tex = &self.cover(&ctx, i);
         let img = if wide { rect } else { Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - 30.0)) };
         let uv = cover_uv(tex.size_vec2(), img.size(), 0.0, 0.5);
         p.add(egui::epaint::RectShape::filled(img, CornerRadius::same(12), fx::lerp(Color32::from_gray(190), Color32::WHITE, hover.max(on))).with_texture(tex.id(), uv));
         let (title, tag, _) = edition_info(i);
         if wide {
-            fx::hgradient(&p.with_clip_rect(img), img, Color32::from_black_alpha(190), Color32::from_black_alpha(40));
+            p.rect_filled(img, 12.0, Color32::from_black_alpha(40));
+            self.shade(&p, img, 12, 160, 1.0);
             p.text(img.left_top() + vec2(14.0, 14.0), Align2::LEFT_TOP, tag, FontId::proportional(17.0), Color32::WHITE);
             p.text(img.left_top() + vec2(14.0, 38.0), Align2::LEFT_TOP, format!("{} · {}", EDITIONS[i].mc, title), FontId::proportional(12.0), Color32::from_gray(210));
         } else {
@@ -688,7 +702,7 @@ impl Launcher {
         let i = EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0);
         let (title, tag, about) = edition_info(i);
         let img = Rect::from_min_size(detail.min, vec2(detail.width(), detail.width() * 0.56));
-        let tex = &self.art[i];
+        let tex = &self.cover(&ui.ctx().clone(), i);
         p.add(egui::epaint::RectShape::filled(img, CornerRadius::same(12), Color32::WHITE).with_texture(tex.id(), cover_uv(tex.size_vec2(), img.size(), 0.0, 0.5)));
         let mut y = img.bottom() + 16.0;
         p.text(pos2(detail.left(), y), Align2::LEFT_TOP, format!("Minecraft {}", EDITIONS[i].mc), FontId::proportional(22.0), Color32::WHITE);
