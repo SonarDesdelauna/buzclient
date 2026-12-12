@@ -1,8 +1,8 @@
 //! Giocatore in 3D disegnato direttamente con egui: sei scatole con la skin sopra, strati esterni compresi.
-//! Respira e muove piano le braccia, gira la testa verso il mouse e si fa ruotare trascinandolo.
+//! Visto un po' di lato, saluta con la mano e respira; il mouse non lo muove.
 
 use crate::faces::Skin;
-use eframe::egui::{self, Color32, FontId, Mesh, Pos2, Rect, Sense, pos2, vec2};
+use eframe::egui::{self, Color32, Mesh, Pos2, Rect, pos2, vec2};
 
 #[derive(Clone, Copy)]
 struct V3 {
@@ -55,48 +55,37 @@ struct Part {
     /// Rotazione attorno alla cerniera: x, y, z in radianti.
     rot: V3,
     inflate: f32,
+    /// Pezzo del corpo a cui appartiene: lo strato esterno ha lo stesso numero della base.
+    group: usize,
 }
 
 struct Face {
+    /// Pezzo del corpo (base e strato esterno insieme) e se è lo strato esterno.
+    group: usize,
+    outer: bool,
     depth: f32,
     pos: [Pos2; 4],
     uv: [Pos2; 4],
     light: f32,
 }
 
-/// Disegna il giocatore in `rect`. Lo stato (rotazione) resta nella memoria di egui sotto `id`.
-pub fn paint(ui: &mut egui::Ui, rect: Rect, id: egui::Id, skin: &Skin, name: &str) {
+/// Disegna il giocatore in `rect`.
+pub fn paint(ui: &mut egui::Ui, rect: Rect, skin: &Skin) {
     let ctx = ui.ctx().clone();
     let t = ctx.input(|i| i.time) as f32;
-    let resp = ui.interact(rect, id, Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Grab);
-    let mut yaw: f32 = ctx.data(|d| d.get_temp(id).unwrap_or(-0.38));
-    if resp.dragged() {
-        yaw += resp.drag_delta().x * 0.012;
-        ctx.data_mut(|d| d.insert_temp(id, yaw));
-    }
-
+    let yaw: f32 = -0.55;
     let scale = rect.height() / 36.0;
     let feet = pos2(rect.center().x, rect.bottom() - scale * 1.5);
-    // la testa guarda il mouse (dentro la finestra), con un po' di ritardo
-    let head_screen = feet - vec2(0.0, 28.0 * scale);
-    let (look_yaw, look_pitch) = match ctx.pointer_hover_pos() {
-        Some(p) => {
-            let d = p - head_screen;
-            ((d.x / 260.0).clamp(-0.7, 0.7), (d.y / 300.0).clamp(-0.35, 0.45))
-        }
-        None => (0.0, 0.0),
-    };
-    let hy = ctx.animate_value_with_time(id.with("hy"), look_yaw - yaw, 0.35).clamp(-0.8, 0.8);
-    let hp = ctx.animate_value_with_time(id.with("hp"), look_pitch, 0.35);
-
     let breath = (t * 1.6).sin();
     let swing = (t * 1.1).sin();
     let aw = if skin.slim { 3.0 } else { 4.0 };
-    let part = |min: V3, size: V3, uv: (f32, f32), pivot: V3, rot: V3, inflate: f32| Part { min, size, uv, pivot, rot, inflate };
+    let part = |min: V3, size: V3, uv: (f32, f32), pivot: V3, rot: V3, inflate: f32| Part { min, size, uv, pivot, rot, inflate, group: 0 };
     let none = v3(0.0, 0.0, 0.0);
-    let arm_r = v3(0.06 * swing, 0.0, 0.05 + 0.03 * breath);
-    let arm_l = v3(-0.06 * swing, 0.0, -0.05 - 0.03 * breath);
-    let head_rot = v3(hp, hy, 0.0);
+    // saluto: il braccio destro alzato che oscilla, la testa segue appena il gesto
+    let wave = (t * 5.0).sin();
+    let arm_r = v3(-0.15, 0.0, -2.55 + 0.32 * wave);
+    let arm_l = v3(-0.05 * swing, 0.0, -0.06 - 0.03 * breath);
+    let head_rot = v3(0.04 * breath, 0.12, 0.05 * wave * 0.4);
     let left_arm_uv = if skin.old { (40.0, 16.0) } else { (32.0, 48.0) };
     let left_leg_uv = if skin.old { (0.0, 16.0) } else { (16.0, 48.0) };
     let mut parts = vec![
@@ -118,6 +107,14 @@ pub fn paint(ui: &mut egui::Ui, rect: Rect, id: egui::Id, skin: &Skin, name: &st
         ]);
     }
 
+    // gambe 0 e 1, corpo 2, braccia 3 e 4, testa 5: gli strati esterni dopo, negli stessi gruppi
+    for (i, pt) in parts.iter_mut().enumerate() {
+        pt.group = match i {
+            0..=5 => i,
+            6 => 5,
+            k => k - 7,
+        };
+    }
     let tex_h = skin.texture.size()[1] as f32;
     let light = v3(-0.45, 0.55, 0.7).norm();
     let pitch = -0.08;
@@ -154,6 +151,8 @@ pub fn paint(ui: &mut egui::Ui, rect: Rect, id: egui::Id, skin: &Skin, name: &st
             let e = 0.02;
             let uv = |a: f32, b: f32| pos2(a / 64.0, b / tex_h);
             faces.push(Face {
+                group: pt.group,
+                outer: pt.inflate > 0.0,
                 depth: (c[0].z + c[1].z + c[2].z + c[3].z) / 4.0,
                 pos: c.map(screen),
                 uv: [uv(u0 + e, v0 + e), uv(u1 - e, v0 + e), uv(u1 - e, v1 - e), uv(u0 + e, v1 - e)],
@@ -161,7 +160,19 @@ pub fn paint(ui: &mut egui::Ui, rect: Rect, id: egui::Id, skin: &Skin, name: &st
             });
         }
     }
-    faces.sort_by(|a, b| a.depth.total_cmp(&b.depth));
+    // prima i pezzi più lontani; dentro ogni pezzo la base e poi lo strato esterno, così non si mescolano
+    let mut group_depth = [0.0f32; 6];
+    let mut count = [0u32; 6];
+    for f in &faces {
+        group_depth[f.group] += f.depth;
+        count[f.group] += 1;
+    }
+    for g in 0..6 {
+        group_depth[g] /= count[g].max(1) as f32;
+    }
+    faces.sort_by(|a, b| {
+        group_depth[a.group].total_cmp(&group_depth[b.group]).then(a.outer.cmp(&b.outer)).then(a.depth.total_cmp(&b.depth))
+    });
 
     let p = ui.painter().clone();
     p.add(egui::Shape::ellipse_filled(feet + vec2(0.0, scale * 0.6), vec2(scale * 9.0, scale * 1.6), Color32::from_black_alpha(80)));
@@ -178,11 +189,5 @@ pub fn paint(ui: &mut egui::Ui, rect: Rect, id: egui::Id, skin: &Skin, name: &st
     }
     p.add(egui::Shape::mesh(mesh));
 
-    // nome sopra la testa, come nel gioco
-    let top = screen(world(v3(0.0, 33.5, 0.0)));
-    let tag = p.layout_no_wrap(name.to_string(), FontId::proportional(13.0), Color32::WHITE);
-    let tag_r = Rect::from_center_size(top - vec2(0.0, 14.0), tag.size() + vec2(16.0, 7.0));
-    p.rect_filled(tag_r, 6.0, Color32::from_black_alpha(140));
-    p.galley(tag_r.center() - tag.size() / 2.0, tag, Color32::WHITE);
     ctx.request_repaint();
 }

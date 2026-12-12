@@ -570,7 +570,7 @@ impl Launcher {
         {
             let h = (hero.height() + 10.0).min(hero.bottom() - ui.max_rect().top() - 30.0);
             let fig = Rect::from_min_size(pos2(hero.right() - h * 0.62 - 30.0, hero.bottom() - h - 4.0), vec2(h * 0.62, h));
-            crate::skin3d::paint(ui, fig, ui.scope_id().with("skin3d"), &skin, &a.name);
+            crate::skin3d::paint(ui, fig, &skin);
         }
 
         p.text(r.left_top(), Align2::LEFT_TOP, match self.accounts.selected() {
