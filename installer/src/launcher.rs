@@ -16,9 +16,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 pub const TITLE: &str = "BuzClient";
-pub const SIZE: Vec2 = vec2(1040.0, 640.0);
-const TOP: f32 = 56.0;
-const SIDE: f32 = 72.0;
+pub const SIZE: Vec2 = vec2(1180.0, 700.0);
+const SIDE: f32 = 220.0;
 
 
 // ------------------------------------------------------------------ impostazioni
@@ -94,6 +93,7 @@ enum Page {
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Home,
+    Versions,
     Friends,
     Settings,
 }
@@ -115,6 +115,8 @@ impl Post {
 
 pub struct Launcher {
     logo: egui::TextureHandle,
+    /// Uno scenario per ogni versione, nello stesso ordine di EDITIONS.
+    art: Vec<egui::TextureHandle>,
     target: Target,
     mc_dir: PathBuf,
     total_mb: u64,
@@ -155,8 +157,13 @@ impl Launcher {
         });
         let notice = update::outcome(&target.data).map(|(text, error)| (text, error, false));
         let total_mb = win::total_memory_mb();
+        let art = ART.iter().enumerate().map(|(i, png)| {
+            let (rgba, w, h) = crate::decode_png(png);
+            ctx.load_texture(format!("art-{i}"), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR)
+        }).collect();
         Self {
             logo,
+            art,
             mc_dir,
             total_mb,
             settings: {
@@ -197,6 +204,7 @@ impl Launcher {
         match std::env::var("BUZ_DEBUG_TAB").as_deref() {
             Ok("friends") => self.tab = Tab::Friends,
             Ok("settings") => self.tab = Tab::Settings,
+            Ok("versions") => self.tab = Tab::Versions,
             _ => {}
         }
         self
@@ -412,170 +420,292 @@ impl Launcher {
         }
     }
 
-    // ------------------------------------------------------------------ finestra
+    // ------------------------------------------------------------------ barra laterale
 
-    fn top(&mut self, ui: &mut egui::Ui) {
+    fn side(&mut self, ui: &mut egui::Ui) {
         let r = ui.max_rect();
-        ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(18.0, 0.0))).layout(Layout::left_to_right(Align::Center)), |ui| {
-            ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(28.0)));
-            ui.label(RichText::new("BuzClient").size(17.0).strong().color(Color32::WHITE));
-            ui.label(RichText::new(MOD_VERSION).color(MUTED));
-            if let Some(release) = &self.update {
-                let idle = self.job == Job::Idle;
-                let text = lf!("Aggiorna a {}", "Update to {}", release.version);
-                let (rect, _) = ui.allocate_exact_size(vec2(150.0, 30.0), Sense::hover());
-                let r = fx::button(ui, rect, ui.scope_id().with("update"), &text, 14.0, fx::Kind::Good, idle).on_disabled_hover_text(l!("Prima chiudi il gioco.", "Close the game first."));
-                if r.clicked() {
-                    self.update_now();
-                }
+        let ctx = ui.ctx().clone();
+        let p = ui.painter().clone();
+        p.rect_filled(r, 0.0, Color32::from_rgb(16, 16, 18));
+        p.line_segment([r.right_top(), r.right_bottom()], Stroke::new(1.0, Color32::from_white_alpha(10)));
+        let x = r.left() + 14.0;
+        let w = r.width() - 28.0;
+        egui::Image::new(&self.logo).paint_at(ui, Rect::from_min_size(pos2(x + 4.0, r.top() + 20.0), Vec2::splat(24.0)));
+        p.text(pos2(x + 38.0, r.top() + 32.0), Align2::LEFT_CENTER, "BuzClient", FontId::proportional(17.0), Color32::WHITE);
+
+        let badge = self.friends.state.lock().unwrap().badge();
+        let mut y = r.top() + 72.0;
+        let section = |y: &mut f32, text: &str| {
+            p.text(pos2(x + 8.0, *y), Align2::LEFT_CENTER, text, FontId::proportional(11.0), MUTED.gamma_multiply(0.8));
+            *y += 18.0;
+        };
+        section(&mut y, l!("GIOCA", "PLAY"));
+        for (tab, icon, label) in [(Tab::Home, Icon::Home, "Home"), (Tab::Versions, Icon::Layers, l!("Versioni", "Versions"))] {
+            if self.side_row(ui, Rect::from_min_size(pos2(x, y), vec2(w, 34.0)), icon, label, self.tab == tab, 0) {
+                self.set_tab(tab, &ctx);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.account_chip(ui));
-        });
+            y += 38.0;
+        }
+        y += 14.0;
+        section(&mut y, "SOCIAL");
+        if self.side_row(ui, Rect::from_min_size(pos2(x, y), vec2(w, 34.0)), Icon::People, l!("Amici", "Friends"), self.tab == Tab::Friends, badge) {
+            self.set_tab(Tab::Friends, &ctx);
+        }
+
+        // in fondo: aggiornamento, account, impostazioni, cartella
+        let mut y = r.bottom() - 16.0 - 34.0;
+        if self.side_row(ui, Rect::from_min_size(pos2(x, y), vec2(w, 34.0)), Icon::Folder, l!("Cartella del gioco", "Game folder"), false, 0) {
+            let dir = self.game_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            app::open(&dir);
+        }
+        y -= 38.0;
+        if self.side_row(ui, Rect::from_min_size(pos2(x, y), vec2(w, 34.0)), Icon::Gear, l!("Impostazioni", "Settings"), self.tab == Tab::Settings, 0) {
+            self.set_tab(Tab::Settings, &ctx);
+        }
+        y -= 56.0;
+        self.account_row(ui, Rect::from_min_size(pos2(x, y), vec2(w, 48.0)));
+        p.line_segment([pos2(x, y - 8.0), pos2(x + w, y - 8.0)], Stroke::new(1.0, Color32::from_white_alpha(12)));
+        if let Some(release) = &self.update {
+            let idle = self.job == Job::Idle;
+            let text = lf!("Aggiorna a {}", "Update to {}", release.version);
+            let rect = Rect::from_min_size(pos2(x, y - 50.0), vec2(w, 32.0));
+            let r = fx::button(ui, rect, ui.scope_id().with("update"), &text, 13.0, fx::Kind::Good, idle).on_disabled_hover_text(l!("Prima chiudi il gioco.", "Close the game first."));
+            if r.clicked() {
+                self.update_now();
+            }
+        } else {
+            p.text(pos2(x + 8.0, y - 20.0), Align2::LEFT_CENTER, format!("BuzClient {MOD_VERSION}"), FontId::proportional(11.0), MUTED.gamma_multiply(0.7));
+        }
     }
 
-    /// Avatar, nome e stato, come nei launcher moderni: apre l'elenco degli account o l'accesso.
-    fn account_chip(&mut self, ui: &mut egui::Ui) {
+    /// Voce della barra laterale; vero se cliccata.
+    fn side_row(&self, ui: &mut egui::Ui, rect: Rect, icon: Icon, label: &str, active: bool, badge: usize) -> bool {
+        let ctx = ui.ctx().clone();
+        let resp = ui.interact(rect, ui.scope_id().with(("side", label)), Sense::click());
+        let hover = ctx.animate_bool_with_time(ui.scope_id().with(("side-h", label)), resp.hovered(), 0.15);
+        let on = ctx.animate_bool_with_time(ui.scope_id().with(("side-a", label)), active, 0.2);
+        let p = ui.painter();
+        p.rect_filled(rect, 9.0, Color32::from_white_alpha((7.0 * hover + 16.0 * on) as u8));
+        let color = fx::lerp(MUTED, Color32::WHITE, hover.max(on));
+        paint_icon(p, icon, Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(15.0)), color);
+        p.text(pos2(rect.left() + 38.0 + 2.0 * hover, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.0), color);
+        if badge > 0 {
+            let c = pos2(rect.right() - 16.0, rect.center().y);
+            p.circle_filled(c, 9.0, ERROR);
+            p.text(c, Align2::CENTER_CENTER, badge.min(99).to_string(), FontId::proportional(10.0), Color32::WHITE);
+        }
+        resp.clicked()
+    }
+
+    /// Faccia, nome e tipo di account; apre l'elenco degli account o l'accesso.
+    fn account_row(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let busy = self.job != Job::Idle;
         let name = self.accounts.selected().map(|a| a.name.clone());
-        let label = name.clone().unwrap_or_else(|| l!("Accedi", "Sign in").into());
-        let font = FontId::proportional(15.0);
-        let text_w = ui.painter().layout_no_wrap(label.clone(), font.clone(), Color32::WHITE).size().x;
-        let (rect, r) = ui.allocate_exact_size(vec2(text_w + 76.0, 36.0), if busy { Sense::hover() } else { Sense::click() });
-        let r = r.on_hover_text(if name.is_some() { l!("Account Microsoft", "Microsoft account") } else { l!("Accedi con l'account Microsoft che ha Minecraft", "Sign in with the Microsoft account that owns Minecraft") });
         let uuid = self.accounts.selected().map(|a| a.uuid.clone()).unwrap_or_default();
+        let r = ui.interact(rect, ui.scope_id().with("account"), if busy { Sense::hover() } else { Sense::click() });
+        let hover = ui.ctx().animate_bool_with_time(ui.scope_id().with("account-h"), r.hovered(), 0.15);
         let p = ui.painter().clone();
-        p.rect_filled(rect, 18.0, if r.hovered() { Color32::from_gray(48) } else { Color32::from_gray(34) });
-        let avatar = Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(24.0));
-        if name.is_none() || !self.faces.paint(ui.ctx(), &p, &uuid, avatar, 6.0, Color32::WHITE) {
-            p.rect_filled(avatar, 6.0, if name.is_some() { ACCENT } else { Color32::from_gray(70) });
+        p.rect_filled(rect, 10.0, Color32::from_white_alpha((8.0 * hover) as u8));
+        let avatar = Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(30.0));
+        if name.is_none() || !self.faces.paint(ui.ctx(), &p, &uuid, avatar, 7.0, Color32::WHITE) {
+            p.rect_filled(avatar, 7.0, Color32::from_gray(60));
             let initial = name.as_deref().and_then(|n| n.chars().next()).map_or("?".to_string(), |c| c.to_uppercase().to_string());
-            p.text(avatar.center(), Align2::CENTER_CENTER, initial, FontId::proportional(14.0), BG);
+            p.text(avatar.center(), Align2::CENTER_CENTER, initial, FontId::proportional(14.0), Color32::WHITE);
         }
-        let p = &p;
-        p.circle_filled(avatar.right_bottom() - vec2(3.0, 3.0), 4.5, if name.is_some() { OK } else { MUTED });
-        p.text(pos2(avatar.right() + 9.0, rect.center().y), Align2::LEFT_CENTER, label, font, Color32::WHITE);
-        chevron(p, pos2(rect.right() - 16.0, rect.center().y), MUTED);
+        let tx = avatar.right() + 10.0;
+        p.text(pos2(tx, rect.center().y - 8.0), Align2::LEFT_CENTER, name.as_deref().unwrap_or(l!("Accedi", "Sign in")), FontId::proportional(14.0), Color32::WHITE);
+        p.text(pos2(tx, rect.center().y + 9.0), Align2::LEFT_CENTER, if name.is_some() { l!("Account Microsoft", "Microsoft account") } else { l!("Serve Minecraft: Java", "Needs Minecraft: Java") }, FontId::proportional(11.0), MUTED);
         if r.clicked() {
             if name.is_some() { self.page = Page::Accounts } else { self.login() }
         }
     }
 
-    fn side(&mut self, ui: &mut egui::Ui) {
-        let r = ui.max_rect();
+    // ------------------------------------------------------------------ home
+
+    fn home(&mut self, ui: &mut egui::Ui) {
+        let r = ui.max_rect().shrink2(vec2(26.0, 24.0));
         let ctx = ui.ctx().clone();
-        let x = r.center().x;
-        let slots = [(Tab::Home, 34.0, Icon::Home, l!("Gioca", "Play")), (Tab::Friends, 90.0, Icon::People, l!("Amici", "Friends")), (Tab::Settings, 146.0, Icon::Gear, l!("Impostazioni", "Settings"))];
-        // la luce della scheda scelta scivola da un'icona all'altra
-        let target = slots.iter().find(|s| s.0 == self.tab).map_or(34.0, |s| s.1);
-        let y = ctx.animate_value_with_time(ui.scope_id().with("tab-y"), target, 0.22);
-        let sel = Rect::from_center_size(pos2(x, r.top() + y), Vec2::splat(44.0));
-        ui.painter().rect_filled(sel, 10.0, ACCENT.gamma_multiply(0.16));
-        ui.painter().rect_filled(Rect::from_min_size(pos2(r.left(), sel.top() + 10.0), vec2(3.0, 24.0)), 2.0, ACCENT);
-        let badge = self.friends.state.lock().unwrap().badge();
-        for (tab, dy, icon, tip) in slots {
-            let rect = Rect::from_center_size(pos2(x, r.top() + dy), Vec2::splat(44.0));
-            let resp = ui.interact(rect, ui.scope_id().with(tip), Sense::click()).on_hover_text(tip);
-            let hover = ctx.animate_bool_with_time(ui.scope_id().with(("hov", tip)), resp.hovered(), 0.15);
-            let active = self.tab == tab;
-            if !active {
-                ui.painter().rect_filled(rect, 10.0, Color32::from_white_alpha((18.0 * hover) as u8));
-            }
-            let color = if active { ACCENT } else { fx::lerp(MUTED, Color32::WHITE, hover) };
-            paint_icon(ui.painter(), icon, rect.shrink(12.0 - hover * 1.5), color);
-            if tab == Tab::Friends && badge > 0 {
-                let c = rect.right_top() + vec2(-8.0, 8.0);
-                let pulse = 1.0 + 0.12 * (fx::time(&ctx) * 4.0).sin();
-                ui.painter().circle_filled(c, 8.0 * pulse, crate::ERROR);
-                ui.painter().text(c, Align2::CENTER_CENTER, badge.min(99).to_string(), FontId::proportional(10.0), Color32::WHITE);
-            }
-            if resp.clicked() {
-                self.set_tab(tab, &ctx);
+        let edition = EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0);
+        let hero = Rect::from_min_size(r.min + vec2(0.0, 40.0), vec2(r.width(), (r.height() * 0.58).max(250.0)));
+        let p = ui.painter().clone();
+        p.rect_filled(hero.translate(vec2(0.0, 8.0)), 20.0, Color32::from_black_alpha(70));
+        // lo scenario si muove piano, come una camera che scivola
+        let t = fx::time(&ctx);
+        let tex = &self.art[edition];
+        let uv = cover_uv(tex.size_vec2(), hero.size(), 0.06, (t * 0.05).sin() * 0.5 + 0.5);
+        p.add(egui::epaint::RectShape::filled(hero, CornerRadius::same(20), Color32::WHITE).with_texture(tex.id(), uv));
+        let left = Rect::from_min_max(hero.min, pos2(hero.left() + hero.width() * 0.6, hero.bottom()));
+        fx::hgradient(&p.with_clip_rect(hero.shrink(1.0)), left, Color32::from_black_alpha(170), Color32::TRANSPARENT);
+        p.rect_stroke(hero, 20.0, Stroke::new(1.0, Color32::from_white_alpha(16)), egui::StrokeKind::Inside);
+
+        let k = fx::appear(&ctx, ui.scope_id().with(("hero", edition)), 0.0);
+        let tx = hero.left() + 30.0;
+        let base = hero.bottom() - 34.0;
+        p.text(pos2(tx, base - 160.0 + 8.0 * (1.0 - k)), Align2::LEFT_BOTTOM, "Minecraft", FontId::proportional(15.0), Color32::WHITE.gamma_multiply(0.85 * k));
+        p.text(pos2(tx - 3.0, base - 92.0 + 10.0 * (1.0 - k)), Align2::LEFT_BOTTOM, self.settings.mc, FontId::proportional(64.0), Color32::WHITE.gamma_multiply(k));
+        let who = self.accounts.selected().map_or(String::new(), |a| format!(" · {}", a.name));
+        p.text(pos2(tx, base - 68.0), Align2::LEFT_BOTTOM, format!("{}{who}", edition_info(edition).0), FontId::proportional(13.0), Color32::WHITE.gamma_multiply(0.8 * k));
+        self.play_button(ui, Rect::from_min_size(pos2(tx, base - 40.0), vec2(118.0, 40.0)));
+        let link = Rect::from_min_size(pos2(tx + 132.0, base - 40.0), vec2(150.0, 40.0));
+        let lr = ui.interact(link, ui.scope_id().with("choose"), Sense::click());
+        let lh = ctx.animate_bool_with_time(ui.scope_id().with("choose-h"), lr.hovered(), 0.15);
+        p.text(pos2(link.left() + 2.0 * lh, link.center().y), Align2::LEFT_CENTER, l!("Cambia versione  ›", "Choose version  ›"), FontId::proportional(14.0), fx::lerp(Color32::from_gray(215), Color32::WHITE, lh));
+        if lr.clicked() {
+            self.set_tab(Tab::Versions, &ctx);
+        }
+
+        // il giocatore in piedi sul bordo destro, un po' fuori dal riquadro
+        if let Some(a) = self.accounts.selected().cloned()
+            && let Some(body) = self.faces.body(&ctx, &a.uuid)
+        {
+            let h = (hero.height() + 6.0).min(hero.bottom() - ui.max_rect().top() - 40.0);
+            let w = h / 2.0;
+            let breathe = (t * 1.4).sin() * 2.0;
+            let fig = Rect::from_min_size(pos2(hero.right() - w - 46.0, hero.bottom() - h - 6.0 + breathe), vec2(w, h));
+            p.add(egui::Shape::ellipse_filled(pos2(fig.center().x, hero.bottom() - 10.0), vec2(w * 0.55, 8.0), Color32::from_black_alpha(90)));
+            egui::Image::new(&body).paint_at(ui, fig);
+            let tag = p.layout_no_wrap(a.name.clone(), FontId::proportional(13.0), Color32::WHITE);
+            let tag_r = Rect::from_center_size(pos2(fig.center().x, fig.top() - 18.0), tag.size() + vec2(18.0, 8.0));
+            p.rect_filled(tag_r, 7.0, Color32::from_black_alpha(150));
+            p.galley(tag_r.center() - tag.size() / 2.0, tag, Color32::WHITE);
+        }
+
+        p.text(r.left_top(), Align2::LEFT_TOP, match self.accounts.selected() {
+            Some(a) => lf!("Bentornato, {}", "Welcome back, {}", a.name),
+            None => l!("Benvenuto in BuzClient", "Welcome to BuzClient").into(),
+        }, FontId::proportional(20.0), Color32::WHITE);
+
+        // versioni pronte, una scheda ciascuna
+        let row_top = hero.bottom() + 22.0;
+        p.text(pos2(r.left(), row_top), Align2::LEFT_TOP, l!("Versioni", "Versions"), FontId::proportional(13.0), MUTED);
+        let gap = 12.0;
+        let cw = (r.width() - gap * (EDITIONS.len() - 1) as f32) / EDITIONS.len() as f32;
+        let cards = Rect::from_min_size(pos2(r.left(), row_top + 22.0), vec2(r.width(), 64.0));
+        for i in 0..EDITIONS.len() {
+            let card = Rect::from_min_size(cards.min + vec2((cw + gap) * i as f32, 0.0), vec2(cw, cards.height()));
+            if self.edition_card(ui, card, i, true) {
+                self.choose(i);
             }
         }
-        let rect = Rect::from_center_size(pos2(x, r.bottom() - 34.0), Vec2::splat(44.0));
-        let resp = ui.interact(rect, ui.scope_id().with("folder"), Sense::click()).on_hover_text(l!("Apri la cartella del gioco", "Open the game folder"));
-        let hover = ctx.animate_bool_with_time(ui.scope_id().with("hov-folder"), resp.hovered(), 0.15);
-        ui.painter().rect_filled(rect, 10.0, Color32::from_white_alpha((18.0 * hover) as u8));
-        paint_icon(ui.painter(), Icon::Folder, rect.shrink(12.0 - hover * 1.5), fx::lerp(MUTED, Color32::WHITE, hover));
-        if resp.clicked() {
-            let dir = self.game_dir();
-            let _ = std::fs::create_dir_all(&dir);
-            app::open(&dir);
+        let status = Rect::from_min_max(pos2(r.left(), cards.bottom() + 14.0), r.right_bottom());
+        ui.scope_builder(UiBuilder::new().max_rect(status), |ui| self.status(ui));
+    }
+
+    fn choose(&mut self, i: usize) {
+        if self.job == Job::Idle && self.settings.mc != EDITIONS[i].mc {
+            self.settings.mc = EDITIONS[i].mc;
+            let saved = self.settings.save(&self.target.data);
+            self.saved(saved);
         }
     }
 
-    fn home(&mut self, ui: &mut egui::Ui) {
-        let r = ui.max_rect().shrink2(vec2(28.0, 22.0));
+    /// Scheda di una versione con lo scenario dietro; `wide` per la fila della home, altrimenti verticale. Vero se cliccata.
+    fn edition_card(&self, ui: &mut egui::Ui, rect: Rect, i: usize, wide: bool) -> bool {
+        let ctx = ui.ctx().clone();
+        let resp = ui.interact(rect, ui.scope_id().with(("card", i, wide)), Sense::click());
+        let hover = ctx.animate_bool_with_time(ui.scope_id().with(("card-h", i, wide)), resp.hovered(), 0.18);
+        let on = ctx.animate_bool_with_time(ui.scope_id().with(("card-a", i, wide)), self.settings.mc == EDITIONS[i].mc, 0.2);
+        let rect = rect.expand(2.0 * hover);
         let p = ui.painter().clone();
-        let greeting = match self.accounts.selected() {
-            Some(a) => lf!("Bentornato, {}", "Welcome back, {}", a.name),
-            None => l!("Benvenuto in BuzClient", "Welcome to BuzClient").into(),
-        };
-        let k = fx::appear(ui.ctx(), ui.scope_id().with("greet"), 0.05);
-        fx::rising_text(&p, r.left_top(), Align2::LEFT_TOP, &greeting, FontId::proportional(22.0), Color32::WHITE, k);
-
-        let hero = Rect::from_min_max(pos2(r.left(), r.top() + 46.0), pos2(r.right(), r.bottom() - 74.0));
-        let t = fx::time(ui.ctx());
-        // niente riquadro: il pulsante sta sullo sfondo animato
-        fx::glow(&p, hero.center(), 240.0, ACCENT.gamma_multiply(0.06 + 0.03 * (t * 1.5).sin()));
-        let button = Rect::from_center_size(hero.center(), vec2(320.0, 84.0));
-        self.play_button(ui, button);
-        self.version_picker(ui, Rect::from_center_size(button.center_bottom() + vec2(0.0, 30.0), vec2(270.0, 30.0)));
-
-        let status = Rect::from_min_max(pos2(r.left(), hero.bottom() + 14.0), r.right_bottom());
-        ui.scope_builder(UiBuilder::new().max_rect(status), |ui| self.status(ui));
+        let tex = &self.art[i];
+        let img = if wide { rect } else { Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - 30.0)) };
+        let uv = cover_uv(tex.size_vec2(), img.size(), 0.0, 0.5);
+        p.add(egui::epaint::RectShape::filled(img, CornerRadius::same(12), fx::lerp(Color32::from_gray(190), Color32::WHITE, hover.max(on))).with_texture(tex.id(), uv));
+        let (title, tag, _) = edition_info(i);
+        if wide {
+            fx::hgradient(&p.with_clip_rect(img), img, Color32::from_black_alpha(190), Color32::from_black_alpha(40));
+            p.text(img.left_top() + vec2(14.0, 14.0), Align2::LEFT_TOP, tag, FontId::proportional(17.0), Color32::WHITE);
+            p.text(img.left_top() + vec2(14.0, 38.0), Align2::LEFT_TOP, format!("{} · {}", EDITIONS[i].mc, title), FontId::proportional(12.0), Color32::from_gray(210));
+        } else {
+            let y = img.bottom() + 15.0;
+            p.text(pos2(rect.left() + 2.0, y), Align2::LEFT_CENTER, format!("Minecraft {}", EDITIONS[i].mc), FontId::proportional(14.0), Color32::WHITE);
+            let c = pos2(rect.right() - 10.0, y);
+            p.circle_stroke(c, 8.0, Stroke::new(1.2, fx::lerp(MUTED, Color32::WHITE, hover)));
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -4.0), c + vec2(4.0, 0.0), c + vec2(-2.5, 4.0)], fx::lerp(MUTED, Color32::WHITE, hover), Stroke::NONE));
+        }
+        if on > 0.01 {
+            p.rect_stroke(img, 12.0, Stroke::new(2.0, Color32::WHITE.gamma_multiply(on)), egui::StrokeKind::Outside);
+        }
+        resp.clicked()
     }
 
     fn play_button(&mut self, ui: &mut egui::Ui, button: Rect) {
         let (text, enabled) = match (&self.job, self.accounts.selected()) {
-            (Job::Playing, _) => (l!("IN GIOCO", "PLAYING"), false),
-            (Job::Working { .. }, _) => (l!("ANNULLA", "CANCEL"), true),
-            (Job::Login { .. }, _) => (l!("ACCEDI", "SIGN IN"), false),
-            (Job::Idle, Some(_)) => (l!("GIOCA", "PLAY"), true),
-            (Job::Idle, None) => (l!("ACCEDI", "SIGN IN"), true),
+            (Job::Playing, _) => (l!("In gioco", "Playing"), false),
+            (Job::Working { .. }, _) => (l!("Annulla", "Cancel"), true),
+            (Job::Login { .. }, _) => (l!("Accedi", "Sign in"), false),
+            (Job::Idle, Some(_)) => (l!("Gioca", "Play"), true),
+            (Job::Idle, None) => (l!("Accedi", "Sign in"), true),
         };
         let cancel = matches!(self.job, Job::Working { .. });
-        let kind = if cancel { fx::Kind::Ghost } else { fx::Kind::Primary };
-        let r = fx::button(ui, button, ui.scope_id().with("play"), "", 30.0, kind, enabled);
+        let r = ui.interact(button, ui.scope_id().with("play"), if enabled { Sense::click() } else { Sense::hover() });
         let ctx = ui.ctx();
-        let hover = ctx.animate_bool_with_time(ui.scope_id().with("play").with("h"), enabled && r.hovered(), 0.16);
-        let lift = 2.0 * hover;
-        let ink = if enabled && !cancel { BG } else { Color32::from_gray(220) };
+        let hover = ctx.animate_bool_with_time(ui.scope_id().with("play-h"), enabled && r.hovered(), 0.15);
+        let press = ctx.animate_bool_with_time(ui.scope_id().with("play-p"), r.is_pointer_button_down_on(), 0.08);
+        let b = button.expand(2.0 * hover - 2.0 * press);
         let p = ui.painter();
-        p.text(button.center() - vec2(0.0, 10.0 + lift), Align2::CENTER_CENTER, text, FontId::proportional(30.0), ink);
-        let sub = self.settings.mc.to_string();
-        p.text(button.center() + vec2(0.0, 20.0 - lift), Align2::CENTER_CENTER, sub, FontId::proportional(13.0), ink.gamma_multiply(0.8));
+        let (fill, ink) = if cancel { (Color32::from_white_alpha(30), Color32::WHITE) } else if enabled { (Color32::WHITE, BG) } else { (Color32::from_gray(150), BG) };
+        p.rect_filled(b.translate(vec2(0.0, 4.0)), 20.0, Color32::from_black_alpha((60.0 + 40.0 * hover) as u8));
+        p.rect_filled(b, 20.0, fill);
+        let font = FontId::proportional(15.0);
+        let tw = p.layout_no_wrap(text.into(), font.clone(), ink).size().x;
+        let start = b.center().x - (tw + 18.0) / 2.0;
+        if !cancel {
+            let c = pos2(start + 5.0, b.center().y);
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(-4.0, -6.0), c + vec2(6.0, 0.0), c + vec2(-4.0, 6.0)], ink, Stroke::NONE));
+        }
+        p.text(pos2(start + if cancel { 9.0 } else { 18.0 }, b.center().y), Align2::LEFT_CENTER, text, font, ink);
         if r.clicked() {
             if cancel { self.cancel.store(true, Relaxed) } else { self.play() }
         }
     }
 
-    /// Sotto Gioca: la versione di Minecraft con cui partire. Ognuna ha la sua cartella di mondi.
-    fn version_picker(&mut self, ui: &mut egui::Ui, at: Rect) {
-        // pulsanti disegnati a mano: niente menu a tendina che resta aperto e si prende i clic
-        let busy = !matches!(self.job, Job::Idle);
-        let w = at.width() / EDITIONS.len() as f32;
+    // ------------------------------------------------------------------ versioni
+
+    fn versions_page(&mut self, ui: &mut egui::Ui) {
+        let r = ui.max_rect().shrink2(vec2(26.0, 24.0));
         let p = ui.painter().clone();
-        p.rect_filled(at, 15.0, Color32::from_black_alpha(140));
-        // la pillola arancione scivola sulla versione scelta
-        let chosen = EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0) as f32;
-        let slide = ui.ctx().animate_value_with_time(ui.scope_id().with("mc-pill"), chosen, 0.22);
-        p.rect_filled(Rect::from_min_size(at.min + vec2(w * slide, 0.0), vec2(w, at.height())).shrink(3.0), 12.0, ACCENT);
-        for (i, e) in EDITIONS.iter().enumerate() {
-            let cell = Rect::from_min_size(at.min + vec2(w * i as f32, 0.0), vec2(w, at.height())).shrink(3.0);
-            let r = ui.interact(cell, ui.scope_id().with(("mc", i)), if busy { Sense::hover() } else { Sense::click() });
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !busy, self.settings.mc == e.mc, e.mc));
-            let on = self.settings.mc == e.mc;
-            if !on && r.hovered() && !busy {
-                p.rect_filled(cell, 12.0, Color32::from_white_alpha(25));
+        p.text(r.left_top(), Align2::LEFT_TOP, l!("Versioni", "Versions"), FontId::proportional(20.0), Color32::WHITE);
+        let side_w = 270.0;
+        let grid = Rect::from_min_max(r.min + vec2(0.0, 44.0), pos2(r.right() - side_w - 22.0, r.bottom()));
+        let detail = Rect::from_min_max(pos2(grid.right() + 22.0, r.top()), r.max);
+        let gap = 14.0;
+        let cw = ((grid.width() - gap * 2.0) / 3.0).min(190.0);
+        let ch = cw * 1.25 + 30.0;
+        for i in 0..EDITIONS.len() {
+            let k = fx::appear(ui.ctx(), ui.scope_id().with(("vcard", i)), i as f32 * 0.05);
+            let card = Rect::from_min_size(grid.min + vec2((cw + gap) * i as f32, 14.0 * (1.0 - k)), vec2(cw, ch));
+            if self.edition_card(ui, card, i, false) {
+                self.choose(i);
             }
-            let ink = fx::lerp(Color32::WHITE, BG, (1.0 - (slide - i as f32).abs()).clamp(0.0, 1.0));
-            p.text(cell.center(), Align2::CENTER_CENTER, e.mc, FontId::proportional(14.0), ink);
-            if r.clicked() && !on {
-                self.settings.mc = e.mc;
-                let saved = self.settings.save(&self.target.data);
-                self.saved(saved);
-            }
+        }
+        p.text(pos2(grid.left(), grid.top() + ch + 22.0), Align2::LEFT_TOP,
+            l!("Ogni versione ha la sua cartella con mondi, mod e impostazioni.", "Each version has its own folder with worlds, mods and settings."), FontId::proportional(12.0), MUTED);
+
+        // dettagli della versione scelta
+        p.line_segment([pos2(detail.left() - 11.0, detail.top()), pos2(detail.left() - 11.0, detail.bottom())], Stroke::new(1.0, Color32::from_white_alpha(14)));
+        let i = EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0);
+        let (title, tag, about) = edition_info(i);
+        let img = Rect::from_min_size(detail.min, vec2(detail.width(), detail.width() * 0.56));
+        let tex = &self.art[i];
+        p.add(egui::epaint::RectShape::filled(img, CornerRadius::same(12), Color32::WHITE).with_texture(tex.id(), cover_uv(tex.size_vec2(), img.size(), 0.0, 0.5)));
+        let mut y = img.bottom() + 16.0;
+        p.text(pos2(detail.left(), y), Align2::LEFT_TOP, format!("Minecraft {}", EDITIONS[i].mc), FontId::proportional(22.0), Color32::WHITE);
+        y += 32.0;
+        p.text(pos2(detail.left(), y), Align2::LEFT_TOP, tag, FontId::proportional(13.0), Color32::from_rgb(200, 200, 210));
+        y += 24.0;
+        let about = p.layout(about.into(), FontId::proportional(13.0), MUTED, detail.width());
+        let ah = about.size().y;
+        p.galley(pos2(detail.left(), y), about, MUTED);
+        y += ah + 10.0;
+        p.text(pos2(detail.left(), y), Align2::LEFT_TOP, title, FontId::proportional(12.0), MUTED.gamma_multiply(0.8));
+        let play = Rect::from_min_max(pos2(detail.left(), detail.bottom() - 44.0), detail.max);
+        self.play_button(ui, play);
+        let st = Rect::from_min_max(pos2(detail.left(), play.top() - 64.0), pos2(detail.right(), play.top() - 8.0));
+        if let Job::Working { fraction, message } = &self.job {
+            p.text(st.left_top(), Align2::LEFT_TOP, message, FontId::proportional(12.0), Color32::WHITE);
+            fx::progress(ui, Rect::from_min_size(st.left_top() + vec2(0.0, 24.0), vec2(st.width(), 8.0)), ui.scope_id().with("vprogress"), *fraction);
         }
     }
 
@@ -1033,9 +1163,37 @@ impl Launcher {
     }
 }
 
+static ART: [&[u8]; 3] = [
+    include_bytes!("../assets/art/summer.png"),
+    include_bytes!("../assets/art/autumn.png"),
+    include_bytes!("../assets/art/winter.png"),
+];
+
+/// Nome breve, etichetta e descrizione di ogni versione, nell'ordine di EDITIONS.
+fn edition_info(i: usize) -> (&'static str, &'static str, &'static str) {
+    match i {
+        0 => ("Fabric · BuzClient", l!("Ultima", "Latest"), l!("La versione più nuova di Minecraft, con tutte le mod e i cosmetici di BuzClient.", "The newest Minecraft, with every BuzClient mod and cosmetic.")),
+        1 => ("Fabric · BuzClient", l!("Stabile", "Stable"), l!("La 1.21 più recente: va bene sulla maggior parte dei server di oggi.", "The latest 1.21: works on most servers today.")),
+        _ => ("Legacy Fabric · BuzClient", "PvP", l!("Il combattimento classico della 1.8, quello dei server PvP.", "Classic 1.8 combat, the one PvP servers use.")),
+    }
+}
+
+/// Coordinate della texture per riempire `size` senza deformarla, tagliando i bordi; `zoom` ingrandisce un po',
+/// `pan` (0..1) sposta la finestra da sinistra a destra.
+fn cover_uv(tex: Vec2, size: Vec2, zoom: f32, pan: f32) -> Rect {
+    let (ta, sa) = (tex.x / tex.y, size.x / size.y);
+    let (mut w, mut h) = if sa > ta { (1.0, ta / sa) } else { (sa / ta, 1.0) };
+    w /= 1.0 + zoom;
+    h /= 1.0 + zoom;
+    let x = (1.0 - w) * pan;
+    let y = (1.0 - h) * 0.5;
+    Rect::from_min_size(pos2(x, y), vec2(w, h))
+}
+
 #[derive(Clone, Copy)]
 enum Icon {
     Home,
+    Layers,
     Gear,
     Folder,
     People,
@@ -1073,6 +1231,12 @@ fn paint_icon(p: &egui::Painter, icon: Icon, r: Rect, c: Color32) {
                 at(0.70, 0.95) + vec2(a.cos(), a.sin()) * r.width() * 0.27
             }).collect(), s));
         }
+        Icon::Layers => {
+            for (i, y) in [0.2f32, 0.5, 0.8].into_iter().enumerate() {
+                let pts = vec![at(0.5, y - 0.18), at(0.95, y), at(0.5, y + 0.18), at(0.05, y)];
+                if i == 0 { p.add(egui::Shape::closed_line(pts, s)); } else { p.add(egui::Shape::line(vec![at(0.05, y), at(0.5, y + 0.18), at(0.95, y)], s)); }
+            }
+        }
         Icon::Folder => {
             p.add(egui::Shape::closed_line(vec![at(0.05, 0.15), at(0.4, 0.15), at(0.5, 0.3), at(0.95, 0.3), at(0.95, 0.88), at(0.05, 0.88)], s));
         }
@@ -1088,10 +1252,6 @@ fn avatar_color(uuid: &str) -> Color32 {
     let h = uuid.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let palette = [Color32::from_gray(58), Color32::from_gray(70), Color32::from_gray(82), Color32::from_gray(64), Color32::from_gray(76), Color32::from_gray(52)];
     palette[h as usize % palette.len()]
-}
-
-fn chevron(p: &egui::Painter, c: egui::Pos2, color: Color32) {
-    p.add(egui::Shape::line(vec![c + vec2(-4.0, -2.0), c + vec2(0.0, 2.0), c + vec2(4.0, -2.0)], Stroke::new(1.6, color)));
 }
 
 fn modal_frame() -> egui::Frame {
@@ -1111,10 +1271,8 @@ impl eframe::App for Launcher {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(root, |ui| {
             let full = ui.max_rect();
             fx::backdrop(ui, full);
-            let top = Rect::from_min_max(full.min, pos2(full.right(), full.top() + TOP));
-            let side = Rect::from_min_max(pos2(full.left(), top.bottom()), pos2(full.left() + SIDE, full.bottom()));
-            let main = Rect::from_min_max(pos2(side.right(), top.bottom()), full.max);
-            ui.scope_builder(UiBuilder::new().max_rect(top), |ui| self.top(ui));
+            let side = Rect::from_min_max(full.min, pos2(full.left() + SIDE, full.bottom()));
+            let main = Rect::from_min_max(pos2(side.right(), full.top()), full.max);
             ui.scope_builder(UiBuilder::new().max_rect(side), |ui| self.side(ui));
             // la pagina nuova entra da destra e si schiarisce
             let k = fx::ease_out((fx::time(ctx) - self.tab_at) / 0.35);
@@ -1124,6 +1282,7 @@ impl eframe::App for Launcher {
                 ui.set_clip_rect(main);
                 match self.tab {
                     Tab::Home => self.home(ui),
+                    Tab::Versions => self.versions_page(ui),
                     Tab::Friends => self.friends_page(ui),
                     Tab::Settings => self.settings_page(ui),
                 }

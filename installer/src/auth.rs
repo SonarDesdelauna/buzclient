@@ -58,7 +58,7 @@ impl Account {
     /// Solo per le prove con il server Sync locale (che accetta i nomi "Test…" senza Mojang): un account finto.
     pub fn debug(name: &str) -> Self {
         let uuid: String = name.bytes().map(|b| format!("{b:02x}")).collect::<String>();
-        let uuid = format!("{uuid:0<32}")[..32].to_string();
+        let uuid = std::env::var("BUZ_DEBUG_UUID").unwrap_or_else(|_| format!("{uuid:0<32}")[..32].to_string());
         Self { uuid, name: name.into(), token: String::new(), expires: u64::MAX, refresh: String::new(), login: now() }
     }
 }
