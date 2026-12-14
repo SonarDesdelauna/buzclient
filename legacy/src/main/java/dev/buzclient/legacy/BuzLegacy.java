@@ -60,7 +60,7 @@ public final class BuzLegacy implements ClientModInitializer {
 		}
 		if (DEBUG_WORLD) {
 			debugWorld(mc);
-		} else if (DEBUG_PVP && mc.player != null) {
+		} else if (DEBUG_PVP && (mc.player != null || pvpTicks > 0)) {
 			debugPvp(mc);
 		}
 		if (debugShots > 0 && ++debugShots % 60 == 0) {
@@ -77,7 +77,7 @@ public final class BuzLegacy implements ClientModInitializer {
 		}
 		while (HUD_EDITOR.wasPressed()) {
 			if (mc.currentScreen == null) {
-				mc.setScreen(new HudEditorScreen());
+				mc.setScreen(new dev.buzclient.legacy.ui.BuzMenuScreen());
 			}
 		}
 		while (WARDROBE.wasPressed()) {
@@ -151,10 +151,19 @@ public final class BuzLegacy implements ClientModInitializer {
 		}
 		if (t == 240) {
 			shot(mc, "pvp-fullbright");
-			mc.setScreen(new PvpSettingsScreen(null));
+			mc.setScreen(new dev.buzclient.legacy.ui.BuzMenuScreen());
 		}
 		if (t == 270) {
 			shot(mc, "pvp-settings");
+			mc.world.disconnect();
+			mc.connect(null);
+		}
+		if (t == 330 && mc.world == null) {
+			mc.setScreen(new net.minecraft.client.gui.screen.TitleScreen());
+		}
+		if (t == 360) {
+			shot(mc, "pvp-title");
+			mc.scheduleStop();
 			config.fullbright = false;
 			config.crosshair = 0;
 			config.crosshairColor = 0xFFFFFFFF;

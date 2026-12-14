@@ -15,12 +15,12 @@ public final class HudEditorScreen extends Screen {
 	@Override
 	public void init() {
 		buttons.clear();
-		buttons.add(new net.minecraft.client.gui.widget.ButtonWidget(0, width / 2 - 60, height / 2 + 12, 120, 20, dev.buzclient.legacy.Lang.get("buzclient.pvp.title")));
+		buttons.add(new net.minecraft.client.gui.widget.ButtonWidget(0, width / 2 - 60, height / 2 + 12, 120, 20, "BuzClient"));
 	}
 
 	@Override
 	protected void buttonClicked(net.minecraft.client.gui.widget.ButtonWidget b) {
-		client.setScreen(new dev.buzclient.legacy.PvpSettingsScreen(this));
+		client.setScreen(new dev.buzclient.legacy.ui.BuzMenuScreen());
 	}
 
 	@Override

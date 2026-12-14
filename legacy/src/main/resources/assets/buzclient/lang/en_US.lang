@@ -57,3 +57,6 @@ buzclient.pvp.color.purple=Purple
 buzclient.pvp.color.aqua=Aqua
 buzclient.pvp.color.yellow=Yellow
 buzclient.pvp.color.off=None
+buzclient.menu.subtitle=Mods and options · right click to go back
+buzclient.menu.fps=Recommended FPS
+buzclient.menu.fps_applied=Done!

@@ -57,3 +57,6 @@ buzclient.pvp.color.purple=Viola
 buzclient.pvp.color.aqua=Azzurro
 buzclient.pvp.color.yellow=Giallo
 buzclient.pvp.color.off=Nessuno
+buzclient.menu.subtitle=Mod e opzioni · clic destro per tornare indietro
+buzclient.menu.fps=FPS consigliati
+buzclient.menu.fps_applied=Fatto!

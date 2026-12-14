@@ -293,6 +293,7 @@ impl Launcher {
         let (post, cancel) = self.working(l!("Controllo l'account…", "Checking your account…"));
         let edition = install::edition(self.settings.mc);
         let (data, game_dir, memory) = (self.target.data.clone(), self.mc_dir.join(edition.dir), self.settings.memory_gb * 1024);
+        let all_dirs: Vec<_> = install::EDITIONS.iter().map(|e| self.mc_dir.join(e.dir)).collect();
         std::thread::spawn(move || {
             let (account, offline) = match auth::fresh(&account) {
                 Ok(a) => a,
@@ -307,6 +308,8 @@ impl Launcher {
             let report = |f: f32, m: &str| post.send(Msg::Step(f, m.into()));
             let started = game::prepare(&data.join("game"), edition.mc, edition.loader_meta, false, &cancel, &report).and_then(|ready| {
                 install::prepare_game_dir(&game_dir, edition, false, &|_, m| report(1.0, m))?;
+                // server e impostazioni comuni dalla versione usata per ultima
+                crate::shared::sync(&game_dir, &all_dirs, edition.mc == "1.8.9");
                 if cancel.load(Relaxed) {
                     return Err(net::CANCELLED.into());
                 }
