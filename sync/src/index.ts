@@ -8,6 +8,24 @@ interface Env {
 	HUB: DurableObjectNamespace<SyncHub>;
 	/** Solo in locale (file .dev.vars, mai pubblicato): accetta account finti "Test…" senza chiedere a Mojang. */
 	SYNC_TEST?: string;
+	/** Segreto della pagina admin (wrangler secret put ADMIN_TOKEN). Senza, la pagina admin è spenta. */
+	ADMIN_TOKEN?: string;
+}
+
+const ADMIN_ORIGINS = ["https://sonardesdelauna.github.io", "http://localhost:8765"];
+
+function cors(request: Request): Record<string, string> {
+	const origin = request.headers.get("Origin") ?? "";
+	return ADMIN_ORIGINS.includes(origin) ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization", Vary: "Origin" } : {};
+}
+
+/** Confronto a tempo costante, così il segreto non si indovina misurando le risposte. */
+function same(a: string, b: string): boolean {
+	const x = new TextEncoder().encode(a);
+	const y = new TextEncoder().encode(b);
+	let diff = x.length ^ y.length;
+	for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+	return diff === 0;
 }
 
 const testVerify: Verify = async (m) => {
@@ -21,6 +39,15 @@ export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const url = new URL(request.url);
 		if (url.pathname === "/") return new Response("BuzClient Sync\n");
+		if (url.pathname === "/admin/online") {
+			const headers = cors(request);
+			if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+			const token = env.ADMIN_TOKEN;
+			const given = (request.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+			if (!token || token.length < 16 || !same(given, token)) return new Response("Non autorizzato\n", { status: 401, headers });
+			const r = await env.HUB.get(env.HUB.idFromName("main")).fetch(new Request("https://hub/admin"));
+			return new Response(r.body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
+		}
 		if (url.pathname !== "/v1") return new Response("Non trovato\n", { status: 404 });
 		if (request.headers.get("Upgrade") !== "websocket") return new Response("Serve un WebSocket\n", { status: 426 });
 		return env.HUB.get(env.HUB.idFromName("main")).fetch(request);
@@ -117,7 +144,11 @@ export class SyncHub extends DurableObject<Env> {
 		return p;
 	}
 
-	async fetch(): Promise<Response> {
+	async fetch(request: Request): Promise<Response> {
+		if (new URL(request.url).pathname === "/admin") {
+			const body = JSON.stringify({ at: Date.now(), ...this.hub.counts(), players: this.hub.snapshot() });
+			return new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+		}
 		const [client, server] = Object.values(new WebSocketPair());
 		this.ctx.acceptWebSocket(server);
 		server.serializeAttachment(newData(Date.now(), random));

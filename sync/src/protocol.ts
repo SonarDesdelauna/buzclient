@@ -216,6 +216,40 @@ export class Hub {
 		return this.peers().filter((q) => q.data.ready && q.data.uuid === who);
 	}
 
+	// ------------------------------------------------------------------ online
+
+	/** Quanti giocatori sono collegati: in gioco con BuzClient, o solo nel launcher. Solo numeri, nessun nome. */
+	counts(): { game: number; launcher: number } {
+		const game = new Set<string>();
+		const all = new Set<string>();
+		for (const q of this.peers()) {
+			if (!q.data.ready || !q.data.uuid) continue;
+			all.add(q.data.uuid);
+			if (kind(q) === "game") game.add(q.data.uuid);
+		}
+		return { game: game.size, launcher: all.size - game.size };
+	}
+
+	/** Per la pagina admin: chi è collegato e dove. Il server compare solo se il giocatore lo condivide. */
+	snapshot(): object[] {
+		const byUuid = new Map<string, Record<string, unknown>>();
+		for (const q of this.peers()) {
+			const d = q.data;
+			if (!d.ready || !d.uuid) continue;
+			const e = byUuid.get(d.uuid) ?? { uuid: d.uuid, name: d.name, game: false, launcher: false };
+			if (kind(q) === "game") {
+				e.game = true;
+				e.mc = d.mc;
+				e.where = d.where ?? "menu";
+				if (d.server) e.server = d.server;
+			} else {
+				e.launcher = true;
+			}
+			byUuid.set(d.uuid, e);
+		}
+		return [...byUuid.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+	}
+
 	// ------------------------------------------------------------------ amici
 
 	private relation(me: string, other: string, links = this.store.links(me)): "friend" | "incoming" | "outgoing" | null {
@@ -417,6 +451,7 @@ export class Hub {
 			return;
 		}
 		if (!d.ready) return p.close(1008, "prima l'accesso");
+		if (m.t === "online") return p.send({ t: "online", ...this.counts() });
 		if (this.friendMessage(p, m, now)) return;
 		// il launcher non ha cosmetici né giocatori vicini
 		if (kind(p) !== "game") return;

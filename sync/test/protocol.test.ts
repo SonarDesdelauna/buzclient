@@ -285,3 +285,18 @@ test("togliere un amico e cancellare i propri dati", async () => {
 	assert.equal(last(alice, "notice").key, "forgotten");
 	assert.deepEqual(last(bob, "friends").friends, []);
 });
+
+test("conta chi è online e dà l'elenco solo all'admin", async () => {
+	const s = setup();
+	const a = await s.login("Alice");
+	await s.login("Bob", "launcher");
+	await s.hub.message(a, JSON.stringify({ t: "presence", mc: "1.8.9", where: "server", server: "play.example.net" }));
+	await s.hub.message(a, JSON.stringify({ t: "online" }));
+	assert.deepEqual(a.got.at(-1), { t: "online", game: 1, launcher: 1 });
+	const list = s.hub.snapshot() as any[];
+	assert.equal(list.length, 2);
+	assert.equal(list[0].name, "Alice");
+	assert.equal(list[0].server, "play.example.net");
+	assert.equal(list[1].launcher, true);
+	assert.equal(list[1].game, false);
+});

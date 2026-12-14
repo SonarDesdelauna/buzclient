@@ -164,6 +164,7 @@ pub fn single_instance(title: &str, test: bool) -> bool {
         }
         let w = FindWindowW(class.as_ptr(), title.as_ptr());
         if !w.is_null() {
+            ShowWindow(w, 5); // SW_SHOW: anche se era nascosta in background
             ShowWindow(w, 9); // SW_RESTORE
             SetForegroundWindow(w);
         }

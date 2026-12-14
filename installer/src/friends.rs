@@ -102,6 +102,8 @@ pub struct State {
     pub toasts: Vec<(f64, Toast)>,
     /// Esito dell'ultima azione (aggiungi amico…), con vero se è un errore.
     pub status_line: Option<(String, bool, f64)>,
+    /// Giocatori BuzClient collegati adesso: (in gioco, solo nel launcher). Solo numeri, dal server.
+    pub online: Option<(u64, u64)>,
 }
 
 fn now() -> f64 {
@@ -161,6 +163,7 @@ impl State {
     pub fn apply(&mut self, m: &Value) {
         let s = |k: &str| m[k].as_str().map(str::to_string);
         match m["t"].as_str().unwrap_or("") {
+            "online" => self.online = Some((m["game"].as_u64().unwrap_or(0), m["launcher"].as_u64().unwrap_or(0))),
             "friends" => {
                 let before = std::mem::take(&mut self.friends);
                 self.friends = m["friends"].as_array().map(|a| a.iter().filter_map(parse).collect()).unwrap_or_default();
@@ -371,7 +374,13 @@ fn session(acc: &Account, rx: &Receiver<Command>, state: &Arc<Mutex<State>>, rep
     let (mut ws, _) = tungstenite::connect(url()).map_err(|e| lf!("BuzClient Sync non raggiungibile: {e}", "BuzClient Sync unreachable: {e}"))?;
     set_timeout(&mut ws);
     let mut ready = false;
+    let mut asked: Option<Instant> = None;
     loop {
+        // ogni 30 secondi: quanti giocatori BuzClient sono online
+        if ready && asked.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+            asked = Some(Instant::now());
+            ws.send(tungstenite::Message::text(json!({"t": "online"}).to_string())).map_err(|e| e.to_string())?;
+        }
         match ws.read() {
             Ok(tungstenite::Message::Text(text)) => {
                 let m: Value = serde_json::from_str(text.as_str()).unwrap_or(Value::Null);

@@ -26,6 +26,8 @@ const SIDE: f32 = 220.0;
 struct Settings {
     memory_gb: u64,
     close_on_start: bool,
+    /// Chiudendo la finestra il launcher resta attivo in background (amici e online); si riapre dall'icona.
+    background: bool,
     /// Versione di Minecraft scelta accanto a Gioca.
     mc: &'static str,
     /// "auto" (come Windows), "it" o "en".
@@ -42,6 +44,7 @@ impl Settings {
         let v: Value = std::fs::read(data.join("launcher.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let max = max_memory_gb(total_mb);
         Self { memory_gb: v["memory_gb"].as_u64().unwrap_or(4).clamp(2, max), close_on_start: v["close_on_start"].as_bool().unwrap_or(false),
+            background: v["background"].as_bool().unwrap_or(true),
             mc: install::edition(v["minecraft"].as_str().unwrap_or_default()).mc,
             language: match v["language"].as_str() {
                 Some("en") => "en",
@@ -52,9 +55,12 @@ impl Settings {
     }
 
     fn save(&self, data: &std::path::Path) -> Result<(), String> {
-        net::write_atomic(&data.join("launcher.json"), json!({"memory_gb": self.memory_gb, "close_on_start": self.close_on_start, "minecraft": self.mc, "language": self.language}).to_string().as_bytes())
+        net::write_atomic(&data.join("launcher.json"), json!({"memory_gb": self.memory_gb, "close_on_start": self.close_on_start, "background": self.background, "minecraft": self.mc, "language": self.language}).to_string().as_bytes())
     }
 }
+
+/// Vero quando il launcher deve chiudersi davvero (aggiornamento), anche con l'opzione background.
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 // ------------------------------------------------------------------ lavoro in sottofondo
 
@@ -380,7 +386,10 @@ impl Launcher {
                         self.update_now();
                     }
                 }
-                Msg::Restart => ctx.send_viewport_cmd(ViewportCommand::Close),
+                Msg::Restart => {
+                    QUITTING.store(true, Relaxed);
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
                 Msg::LoginPage(url) => {
                     if let Job::Login { url: page } = &mut self.job {
                         *page = Some(url);
@@ -583,6 +592,7 @@ impl Launcher {
             Some(a) => lf!("Bentornato, {}", "Welcome back, {}", a.name),
             None => l!("Benvenuto in BuzClient", "Welcome to BuzClient").into(),
         }, FontId::proportional(20.0), Color32::WHITE);
+        self.online_pill(ui, r.right_top());
 
         // versioni pronte, una scheda ciascuna
         let row_top = hero.bottom() + 22.0;
@@ -598,6 +608,24 @@ impl Launcher {
         }
         let status = Rect::from_min_max(pos2(r.left(), cards.bottom() + 14.0), r.right_bottom());
         ui.scope_builder(UiBuilder::new().max_rect(status), |ui| self.status(ui));
+    }
+
+    /// In alto a destra nella home: quanti giocatori BuzClient sono collegati adesso, in gioco o nel launcher.
+    fn online_pill(&self, ui: &egui::Ui, top_right: egui::Pos2) {
+        let Some((game, launcher)) = self.friends.state.lock().unwrap().online else { return };
+        let total = game + launcher;
+        let text = lf!("{total} online · {game} in gioco", "{total} online · {game} in game");
+        let p = ui.painter();
+        let galley = p.layout_no_wrap(text, FontId::proportional(13.0), Color32::from_gray(225));
+        let rect = Rect::from_min_size(top_right - vec2(galley.size().x + 34.0, 0.0), vec2(galley.size().x + 34.0, 26.0));
+        p.rect_filled(rect, 13.0, Color32::from_white_alpha(14));
+        p.rect_stroke(rect, 13.0, Stroke::new(1.0, Color32::from_white_alpha(22)), egui::StrokeKind::Inside);
+        // pallino verde che pulsa piano
+        let pulse = (fx::time(ui.ctx()) * 2.0).sin() * 0.5 + 0.5;
+        let dot = pos2(rect.left() + 14.0, rect.center().y);
+        p.circle_filled(dot, 4.0 + 2.5 * pulse, Color32::from_rgba_unmultiplied(74, 222, 128, (60.0 * (1.0 - pulse)) as u8));
+        p.circle_filled(dot, 4.0, Color32::from_rgb(74, 222, 128));
+        p.galley(pos2(rect.left() + 24.0, rect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
     }
 
     /// Ombra da sinistra verso destra dentro un riquadro arrotondato: piena a sinistra, sparisce a `reach` (0..1) della larghezza.
@@ -1147,6 +1175,13 @@ impl Launcher {
                     ui.radio_value(&mut settings.close_on_start, true, l!("Chiudilo", "Close it"));
                 });
             });
+            card(ui, l!("Quando chiudi il launcher", "When you close the launcher"), &mut |ui| {
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut settings.background, true, l!("Resta attivo in background", "Keep running in the background"));
+                    ui.radio_value(&mut settings.background, false, l!("Chiudilo del tutto", "Quit completely"));
+                });
+                ui.label(RichText::new(l!("In background gli amici ti vedono online. Lo riapri dall'icona di BuzClient; per chiuderlo del tutto usa Gestione attività.", "In the background your friends see you online. Reopen it from the BuzClient icon; to quit it completely use Task Manager.")).small().color(MUTED));
+            });
             card(ui, "Lingua · Language", &mut |ui| {
                 ui.horizontal(|ui| {
                     ui.radio_value(&mut settings.language, "auto", l!("Come Windows", "Same as Windows"));
@@ -1285,6 +1320,11 @@ impl eframe::App for Launcher {
     /// Gira anche a finestra ridotta a icona: così può tornare su quando il gioco si chiude.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
+        // la X nasconde soltanto la finestra: il launcher resta collegato agli amici
+        if ctx.input(|i| i.viewport().close_requested()) && self.settings.background && !QUITTING.load(Relaxed) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        }
     }
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
