@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>BuzClient · Admin</title>
+<link rel="icon" href="logo.png">
+<style>
+@font-face { font-family: Inter; src: url(inter.ttf); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; background: radial-gradient(ellipse at 50% 0%, #26262a, #0b0b0c 70%) fixed; color: #f2f2f2; min-height: 100vh; }
+main { max-width: 1000px; margin: 0 auto; padding: 32px 20px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+header img { width: 36px; height: 36px; }
+h1 { font-size: 22px; margin: 0; flex: 1; }
+.muted { color: #a6a6a6; font-size: 13px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat { background: #ffffff10; border: 1px solid #ffffff1c; border-radius: 14px; padding: 16px; }
+.stat b { display: block; font-size: 30px; margin-top: 4px; }
+.card { background: #ffffff0a; border: 1px solid #ffffff1c; border-radius: 14px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #ffffff12; }
+th { color: #a6a6a6; font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+tr:last-child td { border-bottom: 0; }
+td img { width: 22px; height: 22px; border-radius: 4px; vertical-align: middle; margin-right: 8px; image-rendering: pixelated; }
+.pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; }
+.game { background: #4ade8022; color: #4ade80; }
+.launcher { background: #ffffff14; color: #cfcfd2; }
+form { display: flex; gap: 8px; max-width: 460px; margin: 80px auto; flex-direction: column; }
+input, button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 1px solid #ffffff2a; background: #161617; color: #f2f2f2; }
+button { cursor: pointer; background: #ededed; color: #0b0b0c; border: 0; font-weight: 600; }
+.link { background: none; color: #a6a6a6; font-weight: 400; padding: 4px 8px; }
+.error { color: #ef4444; font-size: 13px; }
+.empty { padding: 30px; text-align: center; color: #a6a6a6; }
+</style>
+</head>
+<body>
+<main>
+	<header>
+		<img src="logo.png" alt="">
+		<h1>BuzClient · Admin</h1>
+		<span class="muted" id="updated"></span>
+		<button class="link" id="logout" hidden>Esci</button>
+	</header>
+
+	<form id="login" hidden>
+		<p class="muted">Inserisci la chiave admin (quella impostata sul server con <code>wrangler secret put ADMIN_TOKEN</code>). Resta solo in questo browser.</p>
+		<input id="token" type="password" placeholder="Chiave admin" autocomplete="current-password" required>
+		<button>Entra</button>
+		<span class="error" id="error"></span>
+	</form>
+
+	<section id="panel" hidden>
+		<div class="stats">
+			<div class="stat"><span class="muted">Online in totale</span><b id="total">–</b></div>
+			<div class="stat"><span class="muted">In gioco con BuzClient</span><b id="game">–</b></div>
+			<div class="stat"><span class="muted">Solo nel launcher</span><b id="launcher">–</b></div>
+		</div>
+		<div class="card">
+			<table>
+				<thead><tr><th>Giocatore</th><th>Stato</th><th>Versione</th><th>Dove</th><th>Server</th></tr></thead>
+				<tbody id="rows"></tbody>
+			</table>
+		</div>
+		<p class="muted">Il server compare solo se il giocatore lo condivide (opzione in BuzClient). Si aggiorna ogni 10 secondi.</p>
+	</section>
+</main>
+<script>
+const API = location.hostname === "localhost" ? "http://127.0.0.1:8787/admin/online" : "https://buzclient-sync.windowshot-exe.workers.dev/admin/online";
+const KEY = "buzclient-admin-token";
+const $ = (id) => document.getElementById(id);
+let timer;
+
+function cell(text) {
+	const td = document.createElement("td");
+	td.textContent = text ?? "–";
+	return td;
+}
+
+function render(data) {
+	$("total").textContent = data.game + data.launcher;
+	$("game").textContent = data.game;
+	$("launcher").textContent = data.launcher;
+	$("updated").textContent = "Aggiornato alle " + new Date(data.at).toLocaleTimeString("it-IT");
+	const rows = $("rows");
+	rows.replaceChildren();
+	if (data.players.length === 0) {
+		const tr = document.createElement("tr");
+		const td = cell("Nessuno è online adesso.");
+		td.colSpan = 5;
+		td.className = "empty";
+		tr.append(td);
+		rows.append(tr);
+		return;
+	}
+	const where = { menu: "Nel menu", single: "Single player", server: "In un server" };
+	for (const p of data.players) {
+		const tr = document.createElement("tr");
+		const name = cell(p.name);
+		const state = document.createElement("td");
+		const pill = document.createElement("span");
+		pill.className = "pill " + (p.game ? "game" : "launcher");
+		pill.textContent = p.game ? "In gioco" : "Launcher";
+		state.append(pill);
+		tr.append(name, state, cell(p.game ? p.mc : null), cell(p.game ? where[p.where] ?? p.where : "Nel launcher"), cell(p.server ?? (p.where === "server" ? "nascosto" : null)));
+		rows.append(tr);
+	}
+}
+
+async function load() {
+	const token = localStorage.getItem(KEY);
+	if (!token) return showLogin();
+	try {
+		const r = await fetch(API, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+		if (r.status === 401) {
+			localStorage.removeItem(KEY);
+			return showLogin("Chiave non valida.");
+		}
+		if (!r.ok) throw new Error("HTTP " + r.status);
+		$("login").hidden = true;
+		$("panel").hidden = false;
+		$("logout").hidden = false;
+		render(await r.json());
+	} catch (e) {
+		$("updated").textContent = "Server non raggiungibile, riprovo…";
+	}
+	clearTimeout(timer);
+	timer = setTimeout(load, 10000);
+}
+
+function showLogin(message = "") {
+	clearTimeout(timer);
+	$("panel").hidden = true;
+	$("logout").hidden = true;
+	$("login").hidden = false;
+	$("error").textContent = message;
+}
+
+$("login").addEventListener("submit", (e) => {
+	e.preventDefault();
+	localStorage.setItem(KEY, $("token").value.trim());
+	$("token").value = "";
+	load();
+});
+$("logout").addEventListener("click", () => {
+	localStorage.removeItem(KEY);
+	showLogin();
+});
+load();
+</script>
+</body>
+</html>
