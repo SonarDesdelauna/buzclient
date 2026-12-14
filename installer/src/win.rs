@@ -38,6 +38,7 @@ unsafe extern "system" {
     fn CreateMutexW(attrs: *const c_void, owner: i32, name: *const u16) -> *mut c_void;
     fn GetLastError() -> u32;
     fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
+    fn GetCurrentPackageFullName(len: *mut u32, name: *mut u16) -> i32;
 }
 
 #[link(name = "user32")]
@@ -50,6 +51,13 @@ unsafe extern "system" {
 #[link(name = "shell32")]
 unsafe extern "system" {
     fn ShellExecuteW(window: *mut c_void, verb: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> isize;
+}
+
+/// Vero se il programma gira come app del Microsoft Store (pacchetto MSIX): lì gli aggiornamenti li fa lo Store.
+pub fn packaged() -> bool {
+    let mut len = 0u32;
+    // senza pacchetto risponde APPMODEL_ERROR_NO_PACKAGE; con il pacchetto chiede un buffer più grande
+    unsafe { GetCurrentPackageFullName(&mut len, null_mut()) != 15700 }
 }
 
 /// Apre una pagina, una cartella o un file con il programma predefinito.

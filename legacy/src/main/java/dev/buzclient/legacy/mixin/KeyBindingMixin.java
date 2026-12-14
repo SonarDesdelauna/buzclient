@@ -13,5 +13,8 @@ public abstract class KeyBindingMixin {
 	@Inject(method = "onKeyPressed", at = @At("HEAD"))
 	private static void buzclient$click(int keyCode, CallbackInfo ci) {
 		Clicks.pressed(keyCode);
+		if (keyCode == -100) {
+			dev.buzclient.legacy.Pvp.leftClick();
+		}
 	}
 }

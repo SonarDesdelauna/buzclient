@@ -38,6 +38,23 @@ public final class Config {
 	/** Gli amici vedono il server in cui giochi. */
 	public boolean shareServer = true;
 
+	// ---- PvP
+	/** Illumina tutto, come la Visione notturna. */
+	public boolean fullbright;
+	/** Animazioni 1.7: la spada parata, il cibo e l'arco si muovono con il colpo. */
+	public boolean animations17 = true;
+	/** Colore del lampo quando un'entità viene colpita (ARGB); quello di Minecraft è rosso al 30%. */
+	public int hitColor = 0x4DFF0000;
+	/** Mirino: 0 quello di Minecraft, 1 croce, 2 punto, 3 croce con punto, 4 cerchio. */
+	public int crosshair;
+	public int crosshairColor = 0xFFFFFFFF;
+	/** Particelle dei colpi critici e incantati: 0 nessuna, 1 normali, 2 doppie, 4 quadruple. */
+	public int hitParticles = 1;
+
+	// ---- prestazioni
+	/** Le entità che non sono giocatori più lontane di così non si disegnano; 0 = tutte. */
+	public int entityDistance = 64;
+
 	private static File file() {
 		return FabricLoader.getInstance().getConfigDir().resolve("buzclient-1.8.9.json").toFile();
 	}
@@ -70,6 +87,10 @@ public final class Config {
 		put("potions", 1f, 0.01f);
 		put("togglesprint", 0.005f, 1f);
 		put("zoom", -1, -1);
+		put("ping", 0.005f, 0.5f);
+		put("coords", 0.005f, 0.56f);
+		put("combo", 0.5f, 0.62f);
+		put("reach", 0.5f, 0.68f);
 	}
 
 	private void put(String id, float x, float y) {

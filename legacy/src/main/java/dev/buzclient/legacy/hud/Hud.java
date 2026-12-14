@@ -68,6 +68,49 @@ public final class Hud {
 		ELEMENTS.add(new Keystrokes());
 		ELEMENTS.add(new Armor());
 		ELEMENTS.add(new Potions());
+		ELEMENTS.add(new Text("ping", "Ping") {
+			@Override
+			String text(MinecraftClient mc, boolean preview) {
+				if (preview) {
+					return "42 ms";
+				}
+				// in single player non c'è un ping da mostrare
+				if (mc.player == null || mc.getNetworkHandler() == null || mc.isIntegratedServerRunning()) {
+					return null;
+				}
+				net.minecraft.client.network.PlayerListEntry e = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+				return e == null ? null : e.getLatency() + " ms";
+			}
+		});
+		ELEMENTS.add(new Text("coords", "Coordinate") {
+			@Override
+			String text(MinecraftClient mc, boolean preview) {
+				if (mc.player == null) {
+					return preview ? "X 120  Y 64  Z -35" : null;
+				}
+				return "X " + (int) Math.floor(mc.player.x) + "  Y " + (int) Math.floor(mc.player.y) + "  Z " + (int) Math.floor(mc.player.z);
+			}
+		});
+		ELEMENTS.add(new Text("combo", "Combo") {
+			@Override
+			String text(MinecraftClient mc, boolean preview) {
+				int c = dev.buzclient.legacy.Pvp.combo();
+				if (preview) {
+					return "3 Combo";
+				}
+				return c > 0 ? c + " Combo" : dev.buzclient.legacy.Lang.get("buzclient.pvp.no_combo");
+			}
+		});
+		ELEMENTS.add(new Text("reach", "Reach") {
+			@Override
+			String text(MinecraftClient mc, boolean preview) {
+				double r = dev.buzclient.legacy.Pvp.reach();
+				if (preview) {
+					return "2.87 blocks";
+				}
+				return r < 0 ? dev.buzclient.legacy.Lang.get("buzclient.pvp.no_hits") : String.format(java.util.Locale.ROOT, "%.2f blocks", r);
+			}
+		});
 		ELEMENTS.add(new Text("togglesprint", "Toggle sprint") {
 			@Override
 			String text(MinecraftClient mc, boolean preview) {

@@ -24,7 +24,10 @@ public final class BuzLegacy implements ClientModInitializer {
 	private static boolean DEBUG_HUD = "hud".equals(System.getenv("BUZ_DEBUG_SCREEN"));
 	private static int debugShots;
 	private static final boolean DEBUG_TAB = System.getenv("BUZ_DEBUG_TAB") != null;
-	private static boolean DEBUG_WORLD = "world".equals(System.getenv("BUZ_DEBUG_SCREEN"));
+	private static boolean DEBUG_WORLD = "world".equals(System.getenv("BUZ_DEBUG_SCREEN")) || "pvp".equals(System.getenv("BUZ_DEBUG_SCREEN"));
+	private static final boolean DEBUG_PVP = "pvp".equals(System.getenv("BUZ_DEBUG_SCREEN"));
+	private static int pvpTicks;
+	private static int stateTicks;
 
 	@Override
 	public void onInitializeClient() {
@@ -51,8 +54,14 @@ public final class BuzLegacy implements ClientModInitializer {
 			DEBUG_HUD = false;
 			mc.setScreen(new HudEditorScreen());
 		}
+		if (DEBUG_PVP && ++stateTicks % 300 == 0) {
+			System.out.println("[BuzDebug] screen=" + mc.currentScreen + " player=" + mc.player + " pvp=" + pvpTicks);
+			shot(mc, "pvp-state-" + stateTicks / 300);
+		}
 		if (DEBUG_WORLD) {
 			debugWorld(mc);
+		} else if (DEBUG_PVP && mc.player != null) {
+			debugPvp(mc);
 		}
 		if (debugShots > 0 && ++debugShots % 60 == 0) {
 			// solo test: foto del guardaroba, poi del giocatore visto da davanti
@@ -76,6 +85,7 @@ public final class BuzLegacy implements ClientModInitializer {
 				mc.setScreen(new WardrobeScreen());
 			}
 		}
+		Pvp.tick(mc);
 		dev.buzclient.cosmetic.LegacyCosmetics.tick(mc);
 		dev.buzclient.legacy.sync.LegacySync.get().tick(mc);
 		while (TOGGLE_SPRINT.wasPressed()) {
@@ -116,6 +126,45 @@ public final class BuzLegacy implements ClientModInitializer {
 				debugShots = 1;
 			}
 		}
+	}
+
+	/** Solo test: notte, poi Fullbright e mirino acceso, poi la schermata Opzioni PvP; una foto per ognuno. */
+	private static void debugPvp(MinecraftClient mc) {
+		int t = ++pvpTicks;
+		if (t == 1) {
+			mc.getServer().getWorld(0).setTimeOfDay(18000);
+			config.fullbright = false;
+			config.crosshair = 0;
+			mc.player.pitch = 50;
+		}
+		if (t < 200) {
+			// in volo sopra il mondo piatto, così sotto c'è il terreno da guardare
+			mc.player.abilities.flying = true;
+			mc.player.updatePosition(mc.player.x, 6, mc.player.z);
+			mc.player.velocityY = 0;
+		}
+		if (t == 200) {
+			shot(mc, "pvp-night");
+			config.fullbright = true;
+			config.crosshair = 3;
+			config.crosshairColor = 0xFF55FF55;
+		}
+		if (t == 240) {
+			shot(mc, "pvp-fullbright");
+			mc.setScreen(new PvpSettingsScreen(null));
+		}
+		if (t == 270) {
+			shot(mc, "pvp-settings");
+			config.fullbright = false;
+			config.crosshair = 0;
+			config.crosshairColor = 0xFFFFFFFF;
+			config.save();
+			mc.scheduleStop();
+		}
+	}
+
+	private static void shot(MinecraftClient mc, String name) {
+		net.minecraft.client.util.ScreenshotUtils.saveScreenshot(mc.runDirectory, "buz-" + name + ".png", mc.width, mc.height, mc.getFramebuffer());
 	}
 
 	public static boolean zooming(MinecraftClient mc) {

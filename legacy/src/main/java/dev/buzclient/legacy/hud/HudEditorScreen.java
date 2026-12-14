@@ -13,6 +13,17 @@ public final class HudEditorScreen extends Screen {
 	private int grabY;
 
 	@Override
+	public void init() {
+		buttons.clear();
+		buttons.add(new net.minecraft.client.gui.widget.ButtonWidget(0, width / 2 - 60, height / 2 + 12, 120, 20, dev.buzclient.legacy.Lang.get("buzclient.pvp.title")));
+	}
+
+	@Override
+	protected void buttonClicked(net.minecraft.client.gui.widget.ButtonWidget b) {
+		client.setScreen(new dev.buzclient.legacy.PvpSettingsScreen(this));
+	}
+
+	@Override
 	public void render(int mouseX, int mouseY, float tickDelta) {
 		DrawableHelper.fill(0, 0, width, height, 0x50000000);
 		Hud.render(client, true);
@@ -64,6 +75,7 @@ public final class HudEditorScreen extends Screen {
 
 	@Override
 	protected void mouseClicked(int mouseX, int mouseY, int button) {
+		super.mouseClicked(mouseX, mouseY, button);
 		int[][] pos = new int[1][];
 		Hud.Element e = at(mouseX, mouseY, pos);
 		if (e == null) {

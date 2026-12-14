@@ -153,12 +153,15 @@ impl Launcher {
         let (tx, rx) = mpsc::channel();
         let post = Post(tx, ctx.clone());
         let updates = post.clone();
-        std::thread::spawn(move || {
-            // senza internet, o finché non c'è nessuna versione nuova, semplicemente non si mostra nulla
-            if let Some(release) = update::check(MOD_VERSION) {
-                updates.send(Msg::Update(release));
-            }
-        });
+        // dallo Store gli aggiornamenti arrivano dallo Store stesso
+        if !win::packaged() {
+            std::thread::spawn(move || {
+                // senza internet, o finché non c'è nessuna versione nuova, semplicemente non si mostra nulla
+                if let Some(release) = update::check(MOD_VERSION) {
+                    updates.send(Msg::Update(release));
+                }
+            });
+        }
         let notice = update::outcome(&target.data).map(|(text, error)| (text, error, false));
         let total_mb = win::total_memory_mb();
         let art = ART.iter().enumerate().map(|(i, png)| {

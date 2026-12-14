@@ -15,7 +15,16 @@ public abstract class InGameHudMixin {
 	private void buzclient$hud(float tickDelta, CallbackInfo ci) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (!mc.options.hudHidden) {
+			dev.buzclient.legacy.Pvp.drawCrosshair(mc);
 			BuzLegacy.renderHud(mc);
+		}
+	}
+
+	/** Con un mirino di BuzClient quello di Minecraft non si disegna. */
+	@Inject(method = "showCrosshair", at = @At("HEAD"), cancellable = true)
+	private void buzclient$crosshair(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+		if (BuzLegacy.config().crosshair != 0) {
+			cir.setReturnValue(false);
 		}
 	}
 }

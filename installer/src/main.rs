@@ -79,7 +79,8 @@ fn main() -> eframe::Result {
     if args.get(1).map(String::as_str) == Some("--self-update") {
         std::process::exit(update::finish(&args));
     }
-    let mode = args.get(1).map(String::as_str);
+    // l'app dello Store non ha installer: si apre direttamente il launcher
+    let mode = if win::packaged() && args.len() < 2 { Some("--app") } else { args.get(1).map(String::as_str) };
     let mc_dir = match mode {
         Some("--app" | "--uninstall") => args.get(2).map(PathBuf::from),
         _ => None,
