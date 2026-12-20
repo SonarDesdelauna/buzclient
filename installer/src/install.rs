@@ -138,12 +138,17 @@ pub fn remove_launcher_profile(root: &mut Value) -> bool {
 
 /// Sceglie la versione di Fabric API più recente per la versione di MC (preferendo le release).
 pub fn pick_fabric_api(versions: &Value, mc: &str) -> Result<(String, String, String), String> {
+    pick_modrinth(versions, "Fabric API", mc)
+}
+
+/// La versione più recente di una mod Modrinth (preferendo le release): url, nome del file e SHA-512.
+fn pick_modrinth(versions: &Value, what: &str, mc: &str) -> Result<(String, String, String), String> {
     let list = versions.as_array().ok_or("risposta Modrinth non valida")?;
     let chosen = list
         .iter()
         .find(|v| v["version_type"] == "release")
         .or_else(|| list.first())
-        .ok_or_else(|| lf!("nessuna versione di Fabric API trovata per Minecraft {mc}", "no Fabric API version found for Minecraft {mc}"))?;
+        .ok_or_else(|| lf!("nessuna versione di {what} trovata per Minecraft {mc}", "no {what} version found for Minecraft {mc}"))?;
     let files = chosen["files"].as_array().ok_or("versione Modrinth senza file")?;
     let file = files
         .iter()
@@ -422,5 +427,87 @@ mod tests {
         assert_eq!(edition("1.21.11").dir, "buzclient-1.21.11");
         assert_eq!(edition("nope").mc, MC_VERSION);
         assert!(LEGACY_MOD_JAR.starts_with(b"PK") && !edition("1.8.9").fabric_api);
+    }
+}
+
+// ------------------------------------------------------------------ mod aggiuntive
+
+/// Simple Voice Chat su Modrinth (di henkelmax): chat vocale nei server che la hanno installata.
+const VOICE_CHAT_PROJECT: &str = "9eGKb6K1";
+const VOICE_CHAT_PREFIX: &str = "voicechat-";
+
+fn voice_chat_query(mc: &str) -> String {
+    format!("https://api.modrinth.com/v2/project/{VOICE_CHAT_PROJECT}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22{mc}%22%5D")
+}
+
+/// Vero se esiste Simple Voice Chat per Fabric e quella versione di Minecraft (la 1.8.9 usa Legacy Fabric: no).
+pub fn voice_chat_available(edition: &Edition) -> Result<bool, String> {
+    if !edition.fabric_api {
+        return Ok(false);
+    }
+    let list = net::get_json(&net::agent(), &voice_chat_query(edition.mc))?;
+    Ok(list.as_array().is_some_and(|a| !a.is_empty()))
+}
+
+/// Mette o toglie Simple Voice Chat nella cartella mod. Tocca solo i file `voicechat-…`, non le altre mod.
+pub fn sync_voice_chat(game_dir: &Path, edition: &Edition, on: bool, report: Report) -> Result<(), String> {
+    let mods_dir = game_dir.join("mods");
+    let present = jars(&mods_dir, VOICE_CHAT_PREFIX);
+    let remove = |keep: Option<&str>| -> Result<(), String> {
+        for name in &present {
+            if Some(name.as_str()) != keep {
+                fs::remove_file(mods_dir.join(name)).map_err(|e| lf!("impossibile togliere {name} (il gioco è aperto?): {e}", "can't remove {name} (is the game open?): {e}"))?;
+            }
+        }
+        Ok(())
+    };
+    if !on || !edition.fabric_api {
+        return remove(None);
+    }
+    report(0.6, l!("Cerco Simple Voice Chat su Modrinth…", "Looking for Simple Voice Chat on Modrinth…"));
+    let versions = match net::get_json(&net::agent(), &voice_chat_query(edition.mc)) {
+        Ok(v) => v,
+        // senza rete si gioca lo stesso, con quella che c'è già
+        Err(_) if !present.is_empty() => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if versions.as_array().is_none_or(|a| a.is_empty()) {
+        return remove(None);
+    }
+    let (url, filename, sha) = pick_modrinth(&versions, "Simple Voice Chat", edition.mc)?;
+    if !filename.to_lowercase().starts_with(VOICE_CHAT_PREFIX) {
+        return Err(format!("nome file inatteso: {filename}"));
+    }
+    if !present.contains(&filename) {
+        report(0.7, &format!("Scarico {filename}…"));
+        let jar = net::get_bytes(&net::agent(), &url, 64 * 1024 * 1024)?;
+        if !net::hex(&Sha512::digest(&jar)).eq_ignore_ascii_case(&sha) {
+            return Err(format!("{filename}: hash SHA-512 non corrispondente, download scartato"));
+        }
+        write_atomic(&mods_dir.join(&filename), &jar)?;
+    }
+    remove(Some(&filename))
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::*;
+
+    /// Scarica davvero da Modrinth: `cargo test -- --ignored voice_chat`.
+    #[test]
+    #[ignore]
+    fn voice_chat_downloads_and_removes() {
+        let dir = std::env::temp_dir().join(format!("buz-voice-{}", std::process::id()));
+        fs::create_dir_all(dir.join("mods")).unwrap();
+        fs::write(dir.join("mods").join("sodium.jar"), b"x").unwrap();
+        let ed = &EDITIONS[1];
+        assert!(voice_chat_available(ed).unwrap());
+        sync_voice_chat(&dir, ed, true, &|_, _| {}).unwrap();
+        assert_eq!(jars(&dir.join("mods"), VOICE_CHAT_PREFIX).len(), 1);
+        sync_voice_chat(&dir, ed, false, &|_, _| {}).unwrap();
+        assert!(jars(&dir.join("mods"), VOICE_CHAT_PREFIX).is_empty());
+        assert!(dir.join("mods").join("sodium.jar").exists());
+        assert!(!voice_chat_available(&EDITIONS[2]).unwrap());
+        let _ = fs::remove_dir_all(dir);
     }
 }

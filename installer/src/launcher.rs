@@ -32,6 +32,8 @@ struct Settings {
     mc: &'static str,
     /// "auto" (come Windows), "it" o "en".
     language: &'static str,
+    /// Versioni di Minecraft con Simple Voice Chat attiva.
+    voice: Vec<String>,
 }
 
 fn max_memory_gb(total_mb: u64) -> u64 {
@@ -45,6 +47,7 @@ impl Settings {
         let max = max_memory_gb(total_mb);
         Self { memory_gb: v["memory_gb"].as_u64().unwrap_or(4).clamp(2, max), close_on_start: v["close_on_start"].as_bool().unwrap_or(false),
             background: v["background"].as_bool().unwrap_or(true),
+            voice: v["voice_chat"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             mc: install::edition(v["minecraft"].as_str().unwrap_or_default()).mc,
             language: match v["language"].as_str() {
                 Some("en") => "en",
@@ -55,7 +58,7 @@ impl Settings {
     }
 
     fn save(&self, data: &std::path::Path) -> Result<(), String> {
-        net::write_atomic(&data.join("launcher.json"), json!({"memory_gb": self.memory_gb, "close_on_start": self.close_on_start, "background": self.background, "minecraft": self.mc, "language": self.language}).to_string().as_bytes())
+        net::write_atomic(&data.join("launcher.json"), json!({"memory_gb": self.memory_gb, "close_on_start": self.close_on_start, "background": self.background, "minecraft": self.mc, "language": self.language, "voice_chat": self.voice}).to_string().as_bytes())
     }
 }
 
@@ -150,6 +153,11 @@ pub struct Launcher {
     chat_text: String,
     /// Quando si è cambiata scheda, per far entrare la pagina nuova.
     tab_at: f32,
+    /// Pannello a destra della versione cliccata nella home, e quando si è aperto.
+    drawer: Option<usize>,
+    drawer_at: f32,
+    /// Per versione: 0 controllo in corso, 1 Simple Voice Chat c'è, 2 non c'è, 3 Modrinth non risponde.
+    voice_avail: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<&'static str, u8>>>,
 }
 
 impl Launcher {
@@ -206,6 +214,9 @@ impl Launcher {
             add_name: String::new(),
             chat_text: String::new(),
             tab_at: 0.0,
+            drawer: None,
+            drawer_at: 0.0,
+            voice_avail: Default::default(),
         }
         .debug_tab()
     }
@@ -223,6 +234,7 @@ impl Launcher {
             Ok("friends") => self.tab = Tab::Friends,
             Ok("settings") => self.tab = Tab::Settings,
             Ok("versions") => self.tab = Tab::Versions,
+            Ok("drawer") => self.drawer = Some(EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0)),
             _ => {}
         }
         self
@@ -300,6 +312,7 @@ impl Launcher {
         let edition = install::edition(self.settings.mc);
         let (data, game_dir, memory) = (self.target.data.clone(), self.mc_dir.join(edition.dir), self.settings.memory_gb * 1024);
         let all_dirs: Vec<_> = install::EDITIONS.iter().map(|e| self.mc_dir.join(e.dir)).collect();
+        let voice = self.settings.voice.iter().any(|v| v == edition.mc);
         std::thread::spawn(move || {
             let (account, offline) = match auth::fresh(&account) {
                 Ok(a) => a,
@@ -314,6 +327,7 @@ impl Launcher {
             let report = |f: f32, m: &str| post.send(Msg::Step(f, m.into()));
             let started = game::prepare(&data.join("game"), edition.mc, edition.loader_meta, false, &cancel, &report).and_then(|ready| {
                 install::prepare_game_dir(&game_dir, edition, false, &|_, m| report(1.0, m))?;
+                install::sync_voice_chat(&game_dir, edition, voice, &|_, m| report(1.0, m))?;
                 // server e impostazioni comuni dalla versione usata per ultima
                 crate::shared::sync(&game_dir, &all_dirs, edition.mc == "1.8.9");
                 if cancel.load(Relaxed) {
@@ -604,10 +618,128 @@ impl Launcher {
             let card = Rect::from_min_size(cards.min + vec2((cw + gap) * i as f32, 0.0), vec2(cw, cards.height()));
             if self.edition_card(ui, card, i, true) {
                 self.choose(i);
+                self.drawer = Some(i);
+                self.drawer_at = fx::time(&ctx);
             }
         }
         let status = Rect::from_min_max(pos2(r.left(), cards.bottom() + 14.0), r.right_bottom());
         ui.scope_builder(UiBuilder::new().max_rect(status), |ui| self.status(ui));
+        if let Some(i) = self.drawer {
+            self.version_drawer(ui, i);
+        }
+    }
+
+    /// Il pannello che entra da destra quando clicchi una versione nella home (come nei launcher PvP): copertina,
+    /// mod aggiuntive da attivare e Gioca.
+    fn version_drawer(&mut self, ui: &mut egui::Ui, i: usize) {
+        let ctx = ui.ctx().clone();
+        let full = ui.max_rect();
+        let k = fx::ease_out((fx::time(&ctx) - self.drawer_at) / 0.3);
+        if k < 1.0 {
+            ctx.request_repaint();
+        }
+        let w = 330.0;
+        let panel = Rect::from_min_size(pos2(full.right() - w * k, full.top()), vec2(w, full.height()));
+        // fuori dal pannello: più scuro, e un clic lo chiude
+        let shade = Rect::from_min_max(full.min, pos2(panel.left(), full.bottom()));
+        let outside = ui.interact(shade, ui.scope_id().with("drawer-out"), Sense::click());
+        let p = ui.painter().clone();
+        p.rect_filled(shade, 0.0, Color32::from_black_alpha((150.0 * k) as u8));
+        if outside.clicked() {
+            self.drawer = None;
+        }
+        // il pannello blocca i clic sotto di lui
+        let _ = ui.interact(panel, ui.scope_id().with("drawer-in"), Sense::click());
+        p.rect_filled(panel, 0.0, Color32::from_rgb(20, 20, 22));
+        p.line_segment([panel.left_top(), panel.left_bottom()], Stroke::new(1.0, Color32::from_white_alpha(20)));
+        let inner = panel.shrink(22.0);
+
+        let close = Rect::from_center_size(pos2(inner.right() - 10.0, inner.top() + 10.0), vec2(26.0, 26.0));
+        let cr = ui.interact(close, ui.scope_id().with("drawer-x"), Sense::click());
+        if cr.hovered() {
+            p.circle_filled(close.center(), 13.0, Color32::from_white_alpha(18));
+        }
+        let c = close.center();
+        for d in [vec2(5.0, 5.0), vec2(5.0, -5.0)] {
+            p.line_segment([c - d, c + d], Stroke::new(1.6, Color32::from_gray(220)));
+        }
+        if cr.clicked() {
+            self.drawer = None;
+        }
+
+        let mut y = inner.top() + 40.0;
+        let img = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), inner.width() * 0.56));
+        let tex = &self.cover(&ctx, i);
+        p.add(egui::epaint::RectShape::filled(img, CornerRadius::same(12), Color32::WHITE).with_texture(tex.id(), cover_uv(tex.size_vec2(), img.size(), 0.0, 0.5)));
+        y = img.bottom() + 16.0;
+        let (title, tag, _) = edition_info(i);
+        p.text(pos2(inner.left(), y), Align2::LEFT_TOP, format!("Minecraft {}", EDITIONS[i].mc), FontId::proportional(22.0), Color32::WHITE);
+        y += 30.0;
+        p.text(pos2(inner.left(), y), Align2::LEFT_TOP, format!("{tag} · {title}"), FontId::proportional(13.0), MUTED);
+        y += 36.0;
+        p.text(pos2(inner.left(), y), Align2::LEFT_TOP, l!("Mod aggiuntive", "Extra mods"), FontId::proportional(13.0), MUTED);
+        y += 22.0;
+        self.voice_row(ui, Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), 58.0)), i);
+
+        let play = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 44.0), inner.max);
+        self.play_button(ui, play);
+    }
+
+    /// Riga "Simple Voice Chat" con l'interruttore: si scarica da Modrinth al prossimo avvio di quella versione.
+    fn voice_row(&mut self, ui: &mut egui::Ui, rect: Rect, i: usize) {
+        let ctx = ui.ctx().clone();
+        let edition = &EDITIONS[i];
+        let state = {
+            let mut map = self.voice_avail.lock().unwrap();
+            match map.get(edition.mc) {
+                Some(s) => *s,
+                None => {
+                    map.insert(edition.mc, 0);
+                    let (shared, repaint) = (self.voice_avail.clone(), ctx.clone());
+                    std::thread::spawn(move || {
+                        let s = match install::voice_chat_available(edition) {
+                            Ok(true) => 1,
+                            Ok(false) => 2,
+                            Err(_) => 3,
+                        };
+                        shared.lock().unwrap().insert(edition.mc, s);
+                        repaint.request_repaint();
+                    });
+                    0
+                }
+            }
+        };
+        let on = self.settings.voice.iter().any(|v| v == edition.mc);
+        let usable = state == 1 || (state == 3 && on);
+        let resp = ui.interact(rect, ui.scope_id().with(("voice", i)), if usable { Sense::click() } else { Sense::hover() });
+        let hover = ctx.animate_bool_with_time(ui.scope_id().with(("voice-h", i)), resp.hovered() && usable, 0.15);
+        let p = ui.painter().clone();
+        p.rect_filled(rect, 12.0, Color32::from_white_alpha((12.0 + 10.0 * hover) as u8));
+        p.rect_stroke(rect, 12.0, Stroke::new(1.0, Color32::from_white_alpha(22)), egui::StrokeKind::Inside);
+        p.text(rect.left_top() + vec2(14.0, 12.0), Align2::LEFT_TOP, "Simple Voice Chat", FontId::proportional(14.0), if state == 2 { MUTED } else { Color32::WHITE });
+        let sub = match state {
+            0 => l!("Controllo su Modrinth…", "Checking Modrinth…"),
+            2 => l!("Non disponibile per questa versione", "Not available for this version"),
+            3 => l!("Modrinth non risponde", "Modrinth isn't responding"),
+            _ if on => l!("Attiva: c'è quando avvii Minecraft", "On: ready when you start Minecraft"),
+            _ => l!("Chat vocale nei server che la usano", "Voice chat on servers that use it"),
+        };
+        p.text(rect.left_top() + vec2(14.0, 33.0), Align2::LEFT_TOP, sub, FontId::proportional(12.0), MUTED);
+        // interruttore
+        let t = ctx.animate_bool_with_time(ui.scope_id().with(("voice-on", i)), on && state != 2, 0.15);
+        let sw = Rect::from_center_size(pos2(rect.right() - 32.0, rect.center().y), vec2(36.0, 20.0));
+        let off = Color32::from_white_alpha(if usable { 50 } else { 20 });
+        p.rect_filled(sw, 10.0, fx::lerp(off, Color32::from_rgb(74, 222, 128), t));
+        p.circle_filled(pos2(sw.left() + 10.0 + 16.0 * t, sw.center().y), 7.0, if usable { Color32::WHITE } else { Color32::from_gray(120) });
+        if resp.clicked() && self.job == Job::Idle {
+            if on {
+                self.settings.voice.retain(|v| v != edition.mc);
+            } else {
+                self.settings.voice.push(edition.mc.to_string());
+            }
+            let saved = self.settings.save(&self.target.data);
+            self.saved(saved);
+        }
     }
 
     /// In alto a destra nella home: quanti giocatori BuzClient sono collegati adesso, in gioco o nel launcher.
@@ -751,6 +883,8 @@ impl Launcher {
         p.galley(pos2(detail.left(), y), about, MUTED);
         y += ah + 10.0;
         p.text(pos2(detail.left(), y), Align2::LEFT_TOP, title, FontId::proportional(12.0), MUTED.gamma_multiply(0.8));
+        y += 26.0;
+        self.voice_row(ui, Rect::from_min_size(pos2(detail.left(), y), vec2(detail.width(), 58.0)), i);
         let play = Rect::from_min_max(pos2(detail.left(), detail.bottom() - 44.0), detail.max);
         self.play_button(ui, play);
         let st = Rect::from_min_max(pos2(detail.left(), play.top() - 64.0), pos2(detail.right(), play.top() - 8.0));

@@ -26,7 +26,13 @@ pub struct Target {
 impl Target {
     pub fn user() -> Self {
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        Self { dir: local.join("Programs").join("BuzClient"), data: local.join("BuzClient"), desktop: PathBuf::new(), start_menu: PathBuf::new(), key: "BuzClient", test_root: None }
+        // nell'app dello Store Windows sposta di nascosto i file di AppData nella cartella del pacchetto, ma Java (avviato
+        // da noi) non sempre li vede lì: si usa direttamente la cartella vera, la stessa in cui finivano già i file
+        let data = match crate::win::package_family() {
+            Some(family) => local.join("Packages").join(family).join("LocalCache").join("Local").join("BuzClient"),
+            None => local.join("BuzClient"),
+        };
+        Self { dir: local.join("Programs").join("BuzClient"), data, desktop: PathBuf::new(), start_menu: PathBuf::new(), key: "BuzClient", test_root: None }
     }
 
     pub fn test(root: &Path) -> Self {

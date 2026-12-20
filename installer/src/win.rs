@@ -39,6 +39,7 @@ unsafe extern "system" {
     fn GetLastError() -> u32;
     fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
     fn GetCurrentPackageFullName(len: *mut u32, name: *mut u16) -> i32;
+    fn GetCurrentPackageFamilyName(len: *mut u32, name: *mut u16) -> i32;
 }
 
 #[link(name = "user32")]
@@ -58,6 +59,15 @@ pub fn packaged() -> bool {
     let mut len = 0u32;
     // senza pacchetto risponde APPMODEL_ERROR_NO_PACKAGE; con il pacchetto chiede un buffer più grande
     unsafe { GetCurrentPackageFullName(&mut len, null_mut()) != 15700 }
+}
+
+/// Nome della famiglia del pacchetto dello Store (es. NotGrown.BuzClient_npg0x6tp7mfp4), o None fuori dallo Store.
+pub fn package_family() -> Option<String> {
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    // SAFETY: buffer e lunghezza corrispondono
+    let ok = unsafe { GetCurrentPackageFamilyName(&mut len, buf.as_mut_ptr()) } == 0;
+    ok.then(|| String::from_utf16_lossy(&buf[..len.saturating_sub(1) as usize]))
 }
 
 /// Apre una pagina, una cartella o un file con il programma predefinito.
