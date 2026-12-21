@@ -81,7 +81,10 @@ main{position:relative;z-index:1}
 .preview .who b{display:block;font-size:17px;margin-top:22px}
 .preview .info{padding:0 16px 18px;color:var(--muted);font-size:13px}
 .discord{border:1px solid var(--line);border-radius:20px;padding:16px;background:#1e1f22;display:flex;gap:12px;align-items:center}
-.discord img{width:56px;height:56px;border-radius:10px;background:#2b2d31}
+.dcimg{position:relative;flex:none}
+.discord .dcimg img{width:60px;height:60px;border-radius:10px;background:#2b2d31;object-fit:cover;display:block}
+.discord .dcimg .badge{position:absolute;right:-5px;bottom:-5px;width:24px;height:24px;border-radius:50%;border:3px solid #1e1f22;background:#1e1f22}
+.discord .dcimg .badge[hidden]{display:none}
 .discord small{display:block;color:#b5bac1;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
 .discord b{display:block;font-size:14px}
 .discord span{display:block;color:#b5bac1;font-size:13px}
@@ -180,7 +183,7 @@ footer a:hover{color:var(--text)}
 		<p class="label-small">In the launcher</p>
 		<div class="preview" id="preview"><div class="bn" id="pvBanner"></div><div class="who"><img id="pvLogo" src="../logo.png" alt=""><b id="pvName">Your server</b></div><div class="info" id="pvInfo">play.example.net</div></div>
 		<p class="label-small">On Discord</p>
-		<div class="discord"><img id="dcLogo" src="../logo.png" alt=""><div><small>Playing a game</small><b>BuzClient</b><span id="dcName">Playing on Your server</span><span>Minecraft 1.21.11</span></div></div>
+		<div class="discord"><div class="dcimg"><img id="dcLogo" src="../logo.png" alt=""><img class="badge" id="dcBadge" src="../logo.png" alt="" hidden></div><div><small>Playing a game</small><b>BuzClient</b><span id="dcName">Playing on Your server</span><span>Minecraft 1.21.11</span></div></div>
 		<div class="submit">
 			<button class="btn light" id="send">Send for review</button>
 			<p class="msg" id="msg"></p>
@@ -268,6 +271,8 @@ function preview() {
 	$("pvInfo").textContent = [$("ip").value.trim() || "play.example.net", picked($("versions")).join(", "), picked($("modes")).map((m) => MODES[m]).join(", ")].filter(Boolean).join(" · ");
 	$("pvLogo").src = logo || "../logo.png";
 	$("dcLogo").src = logo || "../logo.png";
+	// come su Discord: il logo del server grande, quello di BuzClient piccolo nell'angolo
+	$("dcBadge").hidden = !logo;
 	$("dcName").textContent = "Playing on " + name;
 	$("pvBanner").style.backgroundImage = banner ? `url(${banner})` : "";
 }
