@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 public final class DiscordPresence {
 	private static final String CLIENT_ID = "1584638440555810979";
 	private static final String API = "https://buzclient-sync.windowshot-exe.workers.dev";
+	private static final String SITE = "https://sonardesdelauna.github.io/buzclient/";
 	private static final long STARTED = System.currentTimeMillis() / 1000;
 
 	private record Listed(String id, String name, String ip) {
@@ -114,7 +115,7 @@ public final class DiscordPresence {
 		JsonObject assets = new JsonObject();
 		Listed l = "server".equals(where) && server != null ? find(server) : null;
 		a.addProperty("details", switch (where) {
-			case "server" -> l != null ? "Playing on " + l.name() : "Playing on a private server";
+			case "server" -> l != null ? "Playing on " + shown(server) : "Playing on a private server";
 			case "single" -> "Singleplayer";
 			default -> "In the menu";
 		});
@@ -125,8 +126,16 @@ public final class DiscordPresence {
 		if (l != null) {
 			assets.addProperty("large_image", API + "/servers/" + l.id() + "/logo");
 			assets.addProperty("large_text", l.name());
-			assets.addProperty("small_image", "logo");
+			// il logo di BuzClient piccolo nell'angolo, da indirizzo come quello del server
+			assets.addProperty("small_image", SITE + "logo.png");
 			assets.addProperty("small_text", "BuzClient");
+			// "Unisciti": apre una pagina del sito che copia l'indirizzo (Discord permette solo link)
+			JsonArray buttons = new JsonArray();
+			JsonObject join = new JsonObject();
+			join.addProperty("label", "Unisciti");
+			join.addProperty("url", SITE + "join/?ip=" + java.net.URLEncoder.encode(shown(server), StandardCharsets.UTF_8) + "&name=" + java.net.URLEncoder.encode(l.name(), StandardCharsets.UTF_8));
+			buttons.add(join);
+			a.add("buttons", buttons);
 		} else {
 			assets.addProperty("large_image", "logo");
 			assets.addProperty("large_text", "BuzClient");
@@ -154,6 +163,11 @@ public final class DiscordPresence {
 			}
 		}
 		return null;
+	}
+
+	/** L'indirizzo come lo si scrive in Multiplayer: senza la porta standard. */
+	static String shown(String address) {
+		return normalize(address);
 	}
 
 	static String normalize(String address) {

@@ -1,7 +1,7 @@
 //! Animazioni comuni a installer e launcher: sfondo che si muove, entrate, pulsanti, barre e coriandoli.
 //! Tutto disegnato con le forme di egui, senza immagini in più.
 
-use crate::{ACCENT, ACCENT_DARK, BG};
+use crate::{ACCENT, BG};
 use eframe::egui::{self, Align2, Color32, FontId, Id, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use std::f32::consts::TAU;
 
@@ -64,18 +64,6 @@ pub fn vgradient(p: &Painter, r: Rect, top: Color32, bottom: Color32) {
     m.colored_vertex(r.right_top(), top);
     m.colored_vertex(r.right_bottom(), bottom);
     m.colored_vertex(r.left_bottom(), bottom);
-    m.add_triangle(0, 1, 2);
-    m.add_triangle(0, 2, 3);
-    p.add(Shape::mesh(m));
-}
-
-/// Rettangolo con un colore a sinistra e uno a destra.
-pub fn hgradient(p: &Painter, r: Rect, left: Color32, right: Color32) {
-    let mut m = Mesh::default();
-    m.colored_vertex(r.left_top(), left);
-    m.colored_vertex(r.right_top(), right);
-    m.colored_vertex(r.right_bottom(), right);
-    m.colored_vertex(r.left_bottom(), left);
     m.add_triangle(0, 1, 2);
     m.add_triangle(0, 2, 3);
     p.add(Shape::mesh(m));
@@ -169,25 +157,35 @@ pub fn button(ui: &mut Ui, rect: Rect, id: Id, text: &str, size: f32, kind: Kind
     r
 }
 
-/// Barra d'avanzamento che scorre morbida verso il valore, con strisce che si muovono.
+/// Barra d'avanzamento pulita: binario sottile, riempimento bianco che scorre morbido verso il valore e un
+/// riflesso leggero che passa, così si vede che sta lavorando anche quando il numero resta fermo.
 pub fn progress(ui: &Ui, rect: Rect, id: Id, fraction: f32) {
     let ctx = ui.ctx();
     let f = ctx.animate_value_with_time(id, fraction.clamp(0.0, 1.0), 0.35);
     let p = ui.painter();
     let radius = rect.height() / 2.0;
-    p.rect_filled(rect, radius, Color32::from_white_alpha(18));
-    let fill = Rect::from_min_size(rect.min, vec2((rect.width() * f).max(rect.height()), rect.height()));
-    let clip = p.with_clip_rect(fill);
-    hgradient(&clip, fill, ACCENT_DARK, ACCENT);
-    let t = time(ctx);
-    let step = 18.0;
-    let mut x = fill.left() - step * 2.0 + (t * 30.0) % step;
-    while x < fill.right() {
-        let band = vec![pos2(x, fill.top()), pos2(x + 8.0, fill.top()), pos2(x + 8.0 - rect.height(), fill.bottom()), pos2(x - rect.height(), fill.bottom())];
-        clip.add(Shape::convex_polygon(band, Color32::from_white_alpha(34), Stroke::NONE));
-        x += step;
+    p.rect_filled(rect, radius, Color32::from_white_alpha(14));
+    if f > 0.0 {
+        let fill = Rect::from_min_size(rect.min, vec2((rect.width() * f).max(rect.height()), rect.height()));
+        p.rect_filled(fill, radius, Color32::from_gray(238));
+        // riflesso: una fascia più chiara che attraversa la parte piena ogni due secondi circa
+        let t = time(ctx);
+        let w = 90.0f32.min(fill.width());
+        let x = fill.left() - w + ((t * 0.55).fract() as f32) * (fill.width() + w);
+        let clip = p.with_clip_rect(fill);
+        let band = Rect::from_min_max(pos2(x, fill.top()), pos2(x + w, fill.bottom()));
+        let mut mesh = egui::Mesh::default();
+        for (bx, a) in [(band.left(), 0u8), (band.center().x, 120u8), (band.right(), 0u8)] {
+            let c = Color32::from_white_alpha(a);
+            mesh.colored_vertex(pos2(bx, band.top()), c);
+            mesh.colored_vertex(pos2(bx, band.bottom()), c);
+        }
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 3, 2);
+        mesh.add_triangle(2, 3, 4);
+        mesh.add_triangle(3, 5, 4);
+        clip.add(mesh);
     }
-    glow(p, pos2(fill.right(), fill.center().y), rect.height() * 2.5, ACCENT.gamma_multiply(0.5));
     ctx.request_repaint();
 }
 

@@ -262,6 +262,10 @@ impl Launcher {
             Ok("drawer") => self.drawer = Some(EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0)),
             _ => {}
         }
+        // solo per le prove: mostra la barra di download a metà (per gli screenshot)
+        if std::env::var("BUZ_DEBUG_PROGRESS").is_ok() {
+            self.job = Job::Working { fraction: 0.13, message: lf!("Scarico Minecraft {}: {} di {} MB", "Downloading Minecraft {}: {} of {} MB", self.settings.mc, 80, 623) };
+        }
         self
     }
 
@@ -1148,8 +1152,11 @@ impl Launcher {
         self.play_button(ui, play);
         let st = Rect::from_min_max(pos2(detail.left(), play.top() - 64.0), pos2(detail.right(), play.top() - 8.0));
         if let Job::Working { fraction, message } = &self.job {
-            p.text(st.left_top(), Align2::LEFT_TOP, message, FontId::proportional(12.0), Color32::WHITE);
-            fx::progress(ui, Rect::from_min_size(st.left_top() + vec2(0.0, 24.0), vec2(st.width(), 8.0)), ui.scope_id().with("vprogress"), *fraction);
+            p.text(st.left_top(), Align2::LEFT_TOP, message, FontId::proportional(12.0), Color32::from_gray(230));
+            if *fraction > 0.0 {
+                p.text(st.right_top(), Align2::RIGHT_TOP, format!("{:.0}%", fraction * 100.0), FontId::proportional(12.0), MUTED);
+            }
+            fx::progress(ui, Rect::from_min_size(st.left_top() + vec2(0.0, 24.0), vec2(st.width(), 6.0)), ui.scope_id().with("vprogress"), *fraction);
         }
     }
 
@@ -1157,8 +1164,15 @@ impl Launcher {
     fn status(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
         if let Job::Working { fraction, message } = &self.job {
-            ui.label(RichText::new(message).size(15.0).color(Color32::WHITE));
-            let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
+            // testo a sinistra, percentuale a destra, barra sottile sotto
+            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+            let p = ui.painter();
+            p.text(row.left_center(), Align2::LEFT_CENTER, message, FontId::proportional(14.0), Color32::from_gray(230));
+            if *fraction > 0.0 {
+                p.text(row.right_center(), Align2::RIGHT_CENTER, format!("{:.0}%", fraction * 100.0), FontId::proportional(14.0), MUTED);
+            }
+            ui.add_space(4.0);
+            let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
             fx::progress(ui, bar, ui.scope_id().with("progress"), *fraction);
             return;
         }
