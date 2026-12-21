@@ -3,67 +3,158 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy: BuzClient</title>
-<meta name="description" content="What BuzClient stores, and which services it contacts.">
+<title>Privacy · BuzClient</title>
+<meta name="description" content="How BuzClient handles your data: Microsoft sign-in, friends, the server list, Discord activity and more.">
 <link rel="icon" href="logo.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="site.css">
+<script src="consent.js" defer></script>
 </head>
 <body>
-<header>
-<a class="brand" href="./"><img src="logo.png" alt="">BuzClient</a>
-<a href="./#download">Download</a>
-<a href="privacy.html">Privacy</a>
-<a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a>
+<div class="sky" aria-hidden="true">
+	<i class="block" style="--s:60px;--d:7s;--r:12deg;left:7%;top:150px"></i>
+	<i class="block" style="--s:32px;--d:9s;--r:-20deg;left:17%;top:330px;--b:1px"></i>
+	<i class="block" style="--s:90px;--d:11s;--r:8deg;right:6%;top:120px;--b:2px"></i>
+	<i class="block" style="--s:38px;--d:8s;--r:30deg;right:18%;top:320px"></i>
+</div>
+<nav class="top">
+	<div class="wrap">
+		<a class="brand" href="./"><img src="logo.png" alt="">BuzClient</a>
+		<div class="links">
+			<a href="privacy.html" aria-current="page">Privacy</a>
+			<a href="terms.html">Terms</a>
+			<a href="cookies.html">Cookies</a>
+			<a href="candidate/">Add your server</a>
+		</div>
+		<a class="btn light" href="./#download">Download</a>
+	</div>
+</nav>
+<header class="page">
+	<div class="wrap">
+		<p class="eyebrow">Privacy policy</p>
+		<h1>Your data, <span class="serif">your call.</span></h1>
+		<p>What BuzClient sends, where it goes and how to turn it off.</p>
+		<p class="date">Last updated: 21 December 2026</p>
+	</div>
 </header>
-<main class="doc">
-<h1>Privacy</h1>
-<p class="muted">Last updated: 12 December 2026</p>
-<p>BuzClient has no analytics and no ads. Its only server is BuzClient Sync (see below), used for shared cosmetics and for friends. You can turn it off in Settings.</p>
-<h2>Microsoft sign-in</h2>
-<ul>
-<li>Signing in is optional. You enter your email and password on Microsoft's website, never in BuzClient.</li>
-<li>BuzClient receives sign-in tokens and uses them to sign you in to Xbox Live and Minecraft, and to read your Minecraft name, ID and skin.</li>
-<li>Tokens are sent only to Microsoft, Xbox Live and Minecraft services. They are stored on your PC, encrypted with Windows DPAPI.</li>
-<li>The session ends after 30 days. You can remove an account at any time in BuzClient, or revoke access from your <a href="https://account.live.com/consent/Manage">Microsoft account</a>.</li>
-</ul>
-<h2>Sharing cosmetics and emotes (BuzClient Sync)</h2>
-<ul>
-<li>This is on by default. You can turn it off in Settings under <b>Share cosmetics and emotes</b>.</li>
-<li>When it is on, BuzClient connects to the BuzClient Sync server, hosted on Cloudflare. It sends your Minecraft name, the cosmetics you wear, the emotes you start, and the IDs of the players near you or in the player list.</li>
-<li>To prove the account is yours, BuzClient signs a random code with the chat key that Mojang gives every Minecraft account, and sends the public part of that key with Mojang's signature. Your sign-in token is never sent to BuzClient Sync.</li>
-<li>Cosmetics, emotes and the players near you are not saved to disk. When you disconnect, the server forgets them.</li>
-<li>Other BuzClient players near you see your cosmetics and emotes, and you see theirs. Players in the same server's player list see the BuzClient logo next to your name.</li>
-</ul>
-<h2>Friends</h2>
-<ul>
-<li>Friends use the same BuzClient Sync server, from the game and from the launcher. The launcher proves your account the same way, with the chat key; to get that key it sends your sign-in token only to Minecraft services.</li>
-<li>To add a friend, BuzClient asks Mojang for the ID of the name you type. To show who sent you a request, it asks Mojang for that player's name, and it asks Mojang for your friends' skins to show their faces. These requests come from your PC.</li>
-<li>BuzClient Sync saves to disk your Minecraft ID and name, when you last connected, and your friends and friend requests. You can delete all of this at any time with <b>Delete my friends data</b> in the launcher settings.</li>
-<li>Everyone using the launcher sees how many BuzClient players are online right now (only the numbers, no names).</li>
-<li>The BuzClient developer can see, on a private page protected by a secret key, who is connected right now: name, whether in the game or only in the launcher, Minecraft version, where (menu, single player, server) and the server address only if you share it with friends. This list is not saved anywhere.</li>
-<li>By default, closing the launcher window keeps it running in the background, so friends keep seeing you online. You can change this in the launcher settings (<b>When you close the launcher</b>).</li>
-<li>Apart from that, only your friends see whether you are online, where you are (menu, single player, a server or the launcher) and your Minecraft version. They also see the address of the server you play on, unless you turn off <b>Show friends the server you play on</b> in the game settings. Realms and LAN worlds are never shared.</li>
-<li>Private messages go only to your friends. If a friend is offline, the message waits on the server until they connect, then it is deleted from the server. Messages nobody picks up are deleted after 30 days, and each player can have at most 50 waiting. Deleting your friends data also deletes the waiting messages you sent or received. Invites go only to friends who are connected at that moment and are not saved. On your PC, messages stay only while the game or launcher is open.</li>
-</ul>
-<h2>Music and lyrics</h2>
-<ul>
-<li>The music widget reads what Windows already shows in its media controls: title, artist, album, artwork, position and the app that is playing.</li>
-<li>To find lyrics, BuzClient sends the title, artist, album and duration to <a href="https://lrclib.net">LRCLIB</a>. You can turn off online lyrics in the settings. Found lyrics are cached on your PC.</li>
-</ul>
-<h2>Installer and launcher</h2>
-<ul>
-<li>The installer downloads Fabric Loader from fabricmc.net and Fabric API from Modrinth.</li>
-<li>The launcher downloads Minecraft and Java from Mojang's servers, and Fabric from fabricmc.net.</li>
-<li>When it opens, the launcher asks GitHub whether a newer version exists. It sends no account data. If you press <b>Update</b>, it downloads the new version from GitHub, checks that its SHA-256 fingerprint matches the one GitHub publishes, and installs it.</li>
-<li>Game files, settings and saved accounts stay on your PC.</li>
-</ul>
-<p>Like any website, these services, LRCLIB, Cloudflare and GitHub, which hosts this page and the download, can see your IP address when you connect.</p>
-<h2>Questions</h2>
-<p>Open an issue on <a href="https://github.com/SonarDesdelauna/buzclient/issues">GitHub</a>. Issues are public, so do not include passwords, tokens or personal data.</p>
+<main class="wrap doc">
+	<nav class="toc" aria-label="On this page">
+		<b>On this page</b>
+		<a href="#signin">Microsoft sign-in</a>
+		<a href="#sync">Cosmetics and emotes</a>
+		<a href="#friends">Friends and messages</a>
+		<a href="#servers">Server list</a>
+		<a href="#discord">Discord activity</a>
+		<a href="#music">Music and lyrics</a>
+		<a href="#launcher">Installer and launcher</a>
+		<a href="#website">This website</a>
+		<a href="#rights">Your choices</a>
+		<a href="#contact">Questions</a>
+	</nav>
+	<div class="prose">
+		<section class="summary">
+			<p><b>In short:</b> BuzClient has no analytics and no ads. Your password never reaches us. Its only server, BuzClient Sync, is used for friends, shared cosmetics and the server list, and you can delete your data at any time.</p>
+		</section>
+		<section id="signin">
+			<h2>Microsoft sign-in</h2>
+			<ul>
+				<li>Signing in is optional. You enter your email and password on Microsoft's website, never in BuzClient.</li>
+				<li>BuzClient receives sign-in tokens and uses them to sign you in to Xbox Live and Minecraft, and to read your Minecraft name, ID and skin.</li>
+				<li>Tokens are sent only to Microsoft, Xbox Live and Minecraft services. They are stored on your PC, encrypted with Windows DPAPI.</li>
+				<li>The session ends after 30 days. You can remove an account at any time in BuzClient, or revoke access from your <a href="https://account.live.com/consent/Manage">Microsoft account</a>.</li>
+			</ul>
+		</section>
+		<section id="sync">
+			<h2>Cosmetics and emotes</h2>
+			<ul>
+				<li>Sharing is on by default. You can turn it off in Settings under <b>Share cosmetics and emotes</b>.</li>
+				<li>When it is on, BuzClient connects to the BuzClient Sync server, hosted on Cloudflare. It sends your Minecraft name, the cosmetics you wear, the emotes you start, and the IDs of the players near you or in the player list.</li>
+				<li>To prove the account is yours, BuzClient signs a random code with the chat key that Mojang gives every Minecraft account, and sends the public part of that key with Mojang's signature. Your sign-in token is never sent to BuzClient Sync.</li>
+				<li>Cosmetics, emotes and the players near you are not saved to disk. When you disconnect, the server forgets them.</li>
+				<li>Other BuzClient players near you see your cosmetics and emotes, and you see theirs. Players in the same server's player list see the BuzClient logo next to your name.</li>
+			</ul>
+		</section>
+		<section id="friends">
+			<h2>Friends and messages</h2>
+			<ul>
+				<li>Friends use the same BuzClient Sync server, from the game and from the launcher. The launcher proves your account the same way, with the chat key; to get that key it sends your sign-in token only to Minecraft services.</li>
+				<li>To add a friend, BuzClient asks Mojang for the ID of the name you type. To show who sent you a request, it asks Mojang for that player's name, and it asks Mojang for your friends' skins to show their faces. These requests come from your PC.</li>
+				<li>BuzClient Sync saves to disk your Minecraft ID and name, when you last connected, and your friends and friend requests. You can delete all of this at any time with <b>Delete my friends data</b> in the launcher settings.</li>
+				<li>Only your friends see whether you are online, where you are (menu, single player, a server or the launcher) and your Minecraft version. They also see the address of the server you play on, unless you turn off <b>Show friends the server you play on</b> in the game settings. Realms and LAN worlds are never shared.</li>
+				<li>Private messages go only to your friends. If a friend is offline, the message waits on the server until they connect, then it is deleted from the server. Messages nobody picks up are deleted after 30 days, and each player can have at most 50 waiting. Deleting your friends data also deletes the waiting messages you sent or received.</li>
+				<li>Your chats are also kept on your PC, so they are still there after a restart: at most 100 messages per friend, encrypted with Windows DPAPI. Chats with someone you remove as a friend are deleted.</li>
+				<li>Invites go only to friends who are connected at that moment and are not saved.</li>
+				<li>Everyone using the launcher sees how many BuzClient players are online right now (only the numbers, no names).</li>
+				<li>The BuzClient developer can see, on a private page protected by a secret key, who is connected right now: name, whether in the game or only in the launcher, Minecraft version, where (menu, single player, server) and the server address only if you share it with friends. This list is not saved anywhere.</li>
+				<li>By default, closing the launcher window keeps it running in the background (with its icon near the clock), so friends keep seeing you online. You can change this in the launcher settings (<b>When you close the launcher</b>), or quit from the icon.</li>
+			</ul>
+		</section>
+		<section id="servers">
+			<h2>Server list</h2>
+			<ul>
+				<li>The launcher downloads the list of approved servers, with their logos and banners, from BuzClient Sync. It sends no account data.</li>
+				<li>When someone adds a server on the <a href="candidate/">Add your server</a> page, BuzClient Sync saves the server name, address, versions, game modes, description, logo, banner and the contact they give. The contact is visible only to the BuzClient developer and is never published.</li>
+				<li>To limit spam, the server keeps a one-way fingerprint of the sender's IP address (a hash, not the address itself) next to each request.</li>
+				<li>Rejected and deleted servers can be removed for good from the admin page. To ask for a server to be removed, open an issue on <a href="https://github.com/SonarDesdelauna/buzclient/issues">GitHub</a>.</li>
+			</ul>
+		</section>
+		<section id="discord">
+			<h2>Discord activity</h2>
+			<ul>
+				<li>While Minecraft runs, BuzClient tells the Discord app on your PC what you are doing, through Discord's local connection. Nothing is sent if Discord is not open.</li>
+				<li>Discord shows it on your profile: in the menu, single player, or the server you are on. Servers in the BuzClient list appear with their name and logo; others appear as <i>a private server</i>. If you turn off <b>Show friends the server you play on</b>, the server is never named.</li>
+				<li>You can turn this off in the game settings (<b>Show what you are playing on Discord</b>). What Discord does with your status is covered by Discord's own privacy policy.</li>
+			</ul>
+		</section>
+		<section id="music">
+			<h2>Music and lyrics</h2>
+			<ul>
+				<li>The music widget reads what Windows already shows in its media controls: title, artist, album, artwork, position and the app that is playing.</li>
+				<li>To find lyrics, BuzClient sends the title, artist, album and duration to <a href="https://lrclib.net">LRCLIB</a>. You can turn off online lyrics in the settings. Found lyrics are cached on your PC.</li>
+			</ul>
+		</section>
+		<section id="launcher">
+			<h2>Installer and launcher</h2>
+			<ul>
+				<li>The installer downloads Fabric Loader from fabricmc.net and Fabric API from Modrinth.</li>
+				<li>The launcher downloads Minecraft and Java from Mojang's servers, and Fabric from fabricmc.net.</li>
+				<li>If you turn on an extra mod such as Simple Voice Chat, the launcher downloads it from Modrinth and checks its SHA-512 fingerprint.</li>
+				<li>When it opens, the launcher asks GitHub whether a newer version exists. It sends no account data. If you press <b>Update</b>, it downloads the new version from GitHub, checks its SHA-256 fingerprint and installs it. The Microsoft Store version is updated by the Store instead.</li>
+				<li>Game files, settings and saved accounts stay on your PC.</li>
+			</ul>
+		</section>
+		<section id="website">
+			<h2>This website</h2>
+			<ul>
+				<li>This site has no analytics and no ads. It saves only your cookie choice in your browser, see the <a href="cookies.html">cookie policy</a>.</li>
+				<li>Like any website, GitHub (which hosts this site and the download), Cloudflare (BuzClient Sync), Mojang, Microsoft, Modrinth and LRCLIB can see your IP address when you connect to them.</li>
+			</ul>
+		</section>
+		<section id="rights">
+			<h2>Your choices</h2>
+			<ul>
+				<li>Turn off sharing, friends' server address, Discord activity and online lyrics at any time in the settings.</li>
+				<li>Delete your friends data and waiting messages with <b>Delete my friends data</b> in the launcher settings.</li>
+				<li>Remove saved accounts in BuzClient, and uninstall BuzClient to remove everything it keeps on your PC.</li>
+			</ul>
+		</section>
+		<section id="contact">
+			<h2>Questions</h2>
+			<p>Open an issue on <a href="https://github.com/SonarDesdelauna/buzclient/issues">GitHub</a>. Issues are public, so do not include passwords, tokens or personal data.</p>
+		</section>
+	</div>
 </main>
 <footer>
-<p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
-<p>Minecraft is a trademark of Microsoft. BuzClient requires a legitimate copy of Minecraft: Java Edition.</p>
+	<div class="wrap">
+		<div>
+			<p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+			<p>Minecraft is a trademark of Microsoft. BuzClient requires a legitimate copy of Minecraft: Java Edition.</p>
+		</div>
+		<div class="flinks">
+			<a href="./">Home</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="cookies.html">Cookies</a>
+			<a href="#" onclick="window.buzCookies&amp;&amp;buzCookies.reset();return false">Cookie settings</a>
+			<a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a>
+		</div>
+	</div>
 </footer>
 </body>
 </html>

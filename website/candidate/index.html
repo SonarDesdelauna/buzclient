@@ -6,88 +6,196 @@
 <title>Add your server to BuzClient</title>
 <meta name="description" content="Add your Minecraft server to the BuzClient server list: players find it by version and game mode, and Discord shows its name while they play.">
 <link rel="icon" href="../logo.png">
-<link rel="stylesheet" href="../style.css">
+<script src="../consent.js" data-base="../" defer></script>
 <style>
-.form { max-width: 720px; margin: 0 auto; }
-.form h1 { margin-bottom: 6px; }
-.field { margin: 22px 0; }
-.field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 8px; }
-.hint { color: #a6a6a6; font-size: 14px; margin: 6px 0 0; }
-.field input[type=text], .field textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 11px 14px; border-radius: 10px; border: 1px solid #ffffff2a; background: #161617; color: #f2f2f2; }
-.field textarea { min-height: 70px; resize: vertical; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips label { cursor: pointer; }
-.chips input { display: none; }
-.chips span { display: inline-block; padding: 7px 14px; border-radius: 99px; border: 1px solid #ffffff2a; background: #ffffff0a; font-size: 14px; user-select: none; }
-.chips input:checked + span { background: #ededed; color: #0b0b0c; border-color: #ededed; }
-.drop { display: flex; align-items: center; gap: 16px; padding: 14px; border: 1px dashed #ffffff33; border-radius: 12px; cursor: pointer; }
-.drop:hover { border-color: #ffffff66; }
-.drop canvas { border-radius: 10px; background: #ffffff10; flex: none; }
-.drop input { display: none; }
-.preview { margin-top: 30px; border: 1px solid #ffffff1c; border-radius: 14px; overflow: hidden; background: #ffffff08; }
-.preview .bn { height: 110px; background: #222 center/cover; }
-.preview .row2 { display: flex; gap: 14px; align-items: center; padding: 14px; }
-.preview img { width: 56px; height: 56px; border-radius: 10px; background: #ffffff14; }
-.msg { margin-top: 14px; font-size: 15px; }
-.msg.err { color: #ef4444; }
-.msg.ok { color: #4ade80; }
-button.button { border: 0; cursor: pointer; font: inherit; }
+@font-face{font-family:Inter;src:url(../inter.ttf);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+:root{--bg:#120d08;--line:#ffffff17;--text:#fbf4ea;--muted:#c7b9a6;--gold:#ffd53d;--orange:#ff9a1f}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:hidden}
+a{color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-style:italic;font-weight:400}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.sky{position:absolute;inset:0 0 auto 0;height:900px;pointer-events:none;z-index:0;overflow:hidden;
+	background:radial-gradient(1000px 520px at 50% -100px,#7a3c0c 0%,#3b1d07 45%,transparent 75%)}
+.block{position:absolute;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.16);opacity:.5;
+	background:linear-gradient(135deg,#ffcf4d,#ff8a00 60%,#b44f00);box-shadow:inset calc(var(--s)*-.12) calc(var(--s)*-.12) 0 #0003,inset calc(var(--s)*.08) calc(var(--s)*.08) 0 #fff4;
+	animation:float var(--d) ease-in-out infinite alternate;filter:blur(var(--b,0))}
+@keyframes float{from{transform:translateY(-12px) rotate(var(--r))}to{transform:translateY(14px) rotate(calc(var(--r) + 12deg))}}
+@media (prefers-reduced-motion:reduce){.block{animation:none}}
+
+nav{position:relative;z-index:2}
+nav .wrap{display:flex;align-items:center;gap:30px;height:72px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;text-decoration:none;margin-right:auto}
+.brand img{width:32px;height:32px}
+.links{display:flex;gap:28px}
+.links a{color:var(--muted);text-decoration:none;font-size:15px;font-weight:500}
+.links a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:999px;padding:11px 22px;font:600 15px Inter,system-ui,sans-serif;text-decoration:none;border:0;cursor:pointer;transition:transform .15s,box-shadow .15s,opacity .15s}
+.btn:hover{transform:translateY(-2px)}
+.btn.light{background:#fff7ec;color:#1b1209;box-shadow:0 8px 30px #ff9a1f33}
+.btn:disabled{opacity:.6;transform:none;cursor:default}
+
+header.hero{position:relative;z-index:1;text-align:center;padding:60px 0 50px}
+.eyebrow{color:var(--gold);font-weight:600;font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 14px}
+h1{font-size:clamp(44px,7vw,84px);line-height:.98;letter-spacing:-.04em;margin:0 0 22px;font-weight:700}
+h1 .serif{background:linear-gradient(90deg,var(--gold),var(--orange));-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.08em}
+.lead{max-width:640px;margin:0 auto;color:var(--muted);font-size:18px}
+.perks{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:28px}
+.perks span{border:1px solid var(--line);background:#00000040;border-radius:999px;padding:6px 14px;font-size:14px;color:var(--text)}
+.perks span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#ffd53d,#ff8a00);margin-right:8px}
+
+main{position:relative;z-index:1}
+.layout{display:grid;grid-template-columns:1fr 380px;gap:28px;align-items:start}
+.card{background:linear-gradient(180deg,#ffffff0c,#ffffff05);border:1px solid var(--line);border-radius:24px;padding:30px}
+.card h2{margin:0 0 4px;font-size:20px;letter-spacing:-.01em}
+.step{display:flex;align-items:center;gap:12px;margin:34px 0 18px}
+.step:first-child{margin-top:0}
+.step b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff7ec;color:#1b1209;font-size:14px;flex:none}
+.step span{font-weight:600;font-size:17px}
+.field{margin:0 0 20px}
+.field > label,.field > .label{display:block;font-weight:600;font-size:14px;margin-bottom:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.hint{color:#a8998a;font-size:13px;margin:6px 0 0;font-weight:400}
+.field input[type=text],.field textarea{width:100%;font:inherit;padding:13px 16px;border-radius:14px;border:1px solid #ffffff1f;background:#0d0906;color:var(--text);transition:border-color .15s,box-shadow .15s}
+.field input[type=text]:focus,.field textarea:focus{outline:none;border-color:#ffd53d88;box-shadow:0 0 0 4px #ffd53d1a}
+.field textarea{min-height:84px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{cursor:pointer}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips span{display:inline-block;padding:8px 16px;border-radius:99px;border:1px solid #ffffff24;background:#ffffff08;font-size:14px;font-weight:500;user-select:none;transition:background .15s,border-color .15s}
+.chips label:hover span{border-color:#ffffff55}
+.chips input:checked + span{background:linear-gradient(135deg,#ffd53d,#ff9a1f);color:#2b1606;border-color:transparent}
+.chips input:focus-visible + span{outline:2px solid var(--gold);outline-offset:2px}
+.drop{display:flex;align-items:center;gap:16px;padding:16px;border:1.5px dashed #ffffff2e;border-radius:16px;cursor:pointer;transition:border-color .15s,background .15s;color:var(--muted);font-size:14px}
+.drop:hover{border-color:#ffd53d88;background:#ffd53d08}
+.drop canvas{border-radius:12px;background:#ffffff10;flex:none}
+.drop input{display:none}
+.drop strong{display:block;color:var(--text);font-size:15px}
+
+.side{position:sticky;top:24px;display:grid;gap:16px}
+.preview{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#151012}
+.preview .bn{height:120px;background:linear-gradient(120deg,#3a1f08,#1c130b) center/cover}
+.preview .who{display:flex;gap:14px;align-items:center;padding:16px;margin-top:-34px}
+.preview img{width:60px;height:60px;border-radius:12px;background:#1c130b;border:3px solid #151012}
+.preview .who b{display:block;font-size:17px;margin-top:22px}
+.preview .info{padding:0 16px 18px;color:var(--muted);font-size:13px}
+.discord{border:1px solid var(--line);border-radius:20px;padding:16px;background:#1e1f22;display:flex;gap:12px;align-items:center}
+.discord img{width:56px;height:56px;border-radius:10px;background:#2b2d31}
+.discord small{display:block;color:#b5bac1;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
+.discord b{display:block;font-size:14px}
+.discord span{display:block;color:#b5bac1;font-size:13px}
+.label-small{color:#a8998a;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin:0 0 -6px 4px}
+.submit{display:grid;gap:12px}
+.submit .btn{width:100%;padding:15px;font-size:16px}
+.msg{margin:0;font-size:14px;min-height:1.6em}
+.msg.err{color:#f87171}
+.msg.ok{color:#4ade80}
+
+footer{position:relative;z-index:1;margin-top:90px;border-top:1px solid var(--line);padding:36px 0 46px;color:#ffffff80;font-size:13px}
+footer .wrap{display:flex;gap:30px;justify-content:space-between;flex-wrap:wrap}
+footer a{color:var(--muted);text-decoration:none;margin-left:20px}
+footer a:hover{color:var(--text)}
+
+@media (max-width:960px){.layout{grid-template-columns:1fr}.side{position:static}.links{display:none}}
+@media (max-width:560px){.row2{grid-template-columns:1fr}.card{padding:22px}nav .btn{display:none}}
 </style>
 </head>
 <body>
-<header>
-<a class="brand" href="../"><img src="../logo.png" alt="">BuzClient</a>
-<a href="../#download">Download</a>
-<a href="../privacy.html">Privacy</a>
-<a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a>
+<div class="sky" aria-hidden="true">
+	<i class="block" style="--s:64px;--d:7s;--r:12deg;left:7%;top:160px"></i>
+	<i class="block" style="--s:34px;--d:9s;--r:-20deg;left:18%;top:380px;--b:1px"></i>
+	<i class="block" style="--s:96px;--d:11s;--r:8deg;right:6%;top:130px;--b:2px"></i>
+	<i class="block" style="--s:40px;--d:8s;--r:30deg;right:18%;top:360px"></i>
+</div>
+
+<nav>
+	<div class="wrap">
+		<a class="brand" href="../"><img src="../logo.png" alt="">BuzClient</a>
+		<div class="links">
+			<a href="../#features">Features</a>
+			<a href="../#versions">Versions</a>
+			<a href="../privacy.html">Privacy</a>
+		</div>
+		<a class="btn light" href="../#download">Download</a>
+	</div>
+</nav>
+
+<header class="hero">
+	<div class="wrap">
+		<p class="eyebrow">For server owners</p>
+		<h1>Add your <span class="serif">server.</span></h1>
+		<p class="lead">BuzClient players find your server in the launcher's <b>Servers</b> list, filtered by version and game mode, and join it with one click. While they play, Discord shows your server's name and logo.</p>
+		<div class="perks"><span>Free</span><span>No account needed</span><span>Checked by hand</span></div>
+	</div>
 </header>
-<main>
-<form class="form" id="form" novalidate>
-	<h1>Add your server</h1>
-	<p>BuzClient players can find your server in the launcher's <b>Servers</b> list, filtered by version and game mode, and join it with one click. While they play, their Discord status shows <b>Playing on</b> your server's name and logo.</p>
-	<p class="hint">Every server is checked by hand before it appears. Free, no account needed.</p>
 
-	<div class="field">
-		<label for="name">Server name</label>
-		<input type="text" id="name" maxlength="32" placeholder="My Server" required>
-	</div>
-	<div class="field">
-		<label for="ip">Server address</label>
-		<input type="text" id="ip" maxlength="253" placeholder="play.example.net" required>
-		<p class="hint">The address players type in Multiplayer. Add <code>:port</code> only if it isn't 25565.</p>
-	</div>
-	<div class="field">
-		<span class="label">Versions</span>
-		<div class="chips" id="versions"></div>
-	</div>
-	<div class="field">
-		<span class="label">Game modes</span>
-		<div class="chips" id="modes"></div>
-	</div>
-	<div class="field">
-		<span class="label">Logo</span>
-		<label class="drop"><canvas id="logoPrev" width="64" height="64"></canvas><span>Square image, PNG or JPG. It's shown in the list and on Discord.</span><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label>
-	</div>
-	<div class="field">
-		<span class="label">Banner <span class="hint">(optional)</span></span>
-		<label class="drop"><canvas id="bannerPrev" width="192" height="64"></canvas><span>Wide image, about 3:1, shown behind your server in the list.</span><input type="file" id="banner" accept="image/png,image/jpeg,image/webp"></label>
-	</div>
-	<div class="field">
-		<label for="description">Short description <span class="hint">(optional)</span></label>
-		<textarea id="description" maxlength="160" placeholder="Bedwars, Skywars and Practice with weekly events."></textarea>
-	</div>
-	<div class="field">
-		<label for="contact">Contact <span class="hint">(Discord name or email, only for us, never shown)</span></label>
-		<input type="text" id="contact" maxlength="80">
+<main class="wrap">
+<form id="form" novalidate class="layout">
+	<div class="card">
+		<div class="step"><b>1</b><span>Your server</span></div>
+		<div class="row2">
+			<div class="field">
+				<label for="name">Server name</label>
+				<input type="text" id="name" maxlength="32" placeholder="My Server" required>
+			</div>
+			<div class="field">
+				<label for="ip">Server address</label>
+				<input type="text" id="ip" maxlength="253" placeholder="play.example.net" required>
+				<p class="hint">Add <code>:port</code> only if it isn't 25565.</p>
+			</div>
+		</div>
+		<div class="field">
+			<label for="description">Short description <span class="hint">(optional)</span></label>
+			<textarea id="description" maxlength="160" placeholder="Bedwars, Skywars and Practice with weekly events."></textarea>
+		</div>
+
+		<div class="step"><b>2</b><span>What players can play</span></div>
+		<div class="field">
+			<span class="label">Versions</span>
+			<div class="chips" id="versions"></div>
+		</div>
+		<div class="field">
+			<span class="label">Game modes</span>
+			<div class="chips" id="modes"></div>
+		</div>
+
+		<div class="step"><b>3</b><span>Look</span></div>
+		<div class="field">
+			<label class="drop"><canvas id="logoPrev" width="64" height="64"></canvas><span><strong>Logo</strong>Square image, PNG or JPG. Shown in the list and on Discord.</span><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label>
+		</div>
+		<div class="field">
+			<label class="drop"><canvas id="bannerPrev" width="192" height="64"></canvas><span><strong>Banner <span class="hint">(optional)</span></strong>Wide image, about 3:1, behind your server in the list.</span><input type="file" id="banner" accept="image/png,image/jpeg,image/webp"></label>
+		</div>
+
+		<div class="step"><b>4</b><span>Contact</span></div>
+		<div class="field" style="margin-bottom:0">
+			<label for="contact">Discord name or email</label>
+			<input type="text" id="contact" maxlength="80">
+			<p class="hint">Only for us, in case we have a question. Never shown.</p>
+		</div>
 	</div>
 
-	<div class="preview" id="preview" hidden><div class="bn" id="pvBanner"></div><div class="row2"><img id="pvLogo" alt=""><div><b id="pvName"></b><br><span class="hint" id="pvInfo"></span></div></div></div>
-
-	<p><button class="button" id="send">Send for review</button></p>
-	<p class="msg" id="msg"></p>
-	<p class="hint">By sending, you confirm you run this server or may represent it, and that the images are yours to use. We may remove a server at any time.</p>
+	<aside class="side">
+		<p class="label-small">In the launcher</p>
+		<div class="preview" id="preview"><div class="bn" id="pvBanner"></div><div class="who"><img id="pvLogo" src="../logo.png" alt=""><b id="pvName">Your server</b></div><div class="info" id="pvInfo">play.example.net</div></div>
+		<p class="label-small">On Discord</p>
+		<div class="discord"><img id="dcLogo" src="../logo.png" alt=""><div><small>Playing a game</small><b>BuzClient</b><span id="dcName">Playing on Your server</span><span>Minecraft 1.21.11</span></div></div>
+		<div class="submit">
+			<button class="btn light" id="send">Send for review</button>
+			<p class="msg" id="msg"></p>
+			<p class="hint">By sending, you confirm you run this server or may represent it, that the images are yours to use, and you accept the <a href="../terms.html#servers">terms for servers</a>. We may remove a server at any time.</p>
+		</div>
+	</aside>
 </form>
 </main>
+
+<footer>
+	<div class="wrap">
+		<p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+		<p><a href="../">Home</a><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a><a href="../cookies.html">Cookies</a><a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a></p>
+	</div>
+</footer>
 <script>
 const API = location.hostname === "localhost" ? "http://127.0.0.1:8787" : "https://buzclient-sync.windowshot-exe.workers.dev";
 const VERSIONS = ["26.3", "1.21.11", "1.8.9"];
@@ -155,12 +263,13 @@ $("banner").addEventListener("change", async (e) => { if (e.target.files[0]) { b
 ["name", "ip"].forEach((id) => $(id).addEventListener("input", preview));
 
 function preview() {
-	const has = $("name").value.trim() || logo;
-	$("preview").hidden = !has;
-	$("pvName").textContent = $("name").value.trim() || "Your server";
-	$("pvInfo").textContent = [$("ip").value.trim(), picked($("versions")).join(", "), picked($("modes")).map((m) => MODES[m]).join(", ")].filter(Boolean).join(" · ");
+	const name = $("name").value.trim() || "Your server";
+	$("pvName").textContent = name;
+	$("pvInfo").textContent = [$("ip").value.trim() || "play.example.net", picked($("versions")).join(", "), picked($("modes")).map((m) => MODES[m]).join(", ")].filter(Boolean).join(" · ");
 	$("pvLogo").src = logo || "../logo.png";
-	$("pvBanner").style.backgroundImage = banner ? `url(${banner})` : "linear-gradient(120deg,#2a2a2e,#121213)";
+	$("dcLogo").src = logo || "../logo.png";
+	$("dcName").textContent = "Playing on " + name;
+	$("pvBanner").style.backgroundImage = banner ? `url(${banner})` : "";
 }
 
 $("form").addEventListener("submit", async (e) => {
