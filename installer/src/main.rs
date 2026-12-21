@@ -15,6 +15,7 @@ mod launcher;
 mod net;
 mod servers;
 mod shared;
+mod tray;
 mod skin3d;
 mod update;
 mod win;

@@ -2,7 +2,7 @@
 //! Visto un po' di lato, saluta con la mano e respira; il mouse non lo muove.
 
 use crate::faces::Skin;
-use eframe::egui::{self, Color32, Mesh, Pos2, Rect, pos2, vec2};
+use eframe::egui::{self, Color32, Mesh, Pos2, Rect, pos2};
 
 #[derive(Clone, Copy)]
 struct V3 {
@@ -175,7 +175,6 @@ pub fn paint(ui: &mut egui::Ui, rect: Rect, skin: &Skin) {
     });
 
     let p = ui.painter().clone();
-    p.add(egui::Shape::ellipse_filled(feet + vec2(0.0, scale * 0.6), vec2(scale * 9.0, scale * 1.6), Color32::from_black_alpha(80)));
     let mut mesh = Mesh::with_texture(skin.texture.id());
     for f in &faces {
         let g = (255.0 * f.light) as u8;

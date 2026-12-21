@@ -31,6 +31,11 @@ loom {
 	}
 	runConfigs.all {
 		runDirectory = new File(modDir, 'run')
+		// solo per le prove: BUZ_DEV_SIZE=1600x900 apre la finestra a quella misura (screenshot per il sito)
+		if (name == 'client' && System.getenv('BUZ_DEV_SIZE')) {
+			def (w, h) = System.getenv('BUZ_DEV_SIZE').tokenize('x')
+			programArgs('--width', w, '--height', h)
+		}
 		// solo per le prove: BUZ_DEV_NAME=TestAlice avvia il gioco di sviluppo con quel nome
 		if (name == 'client' && System.getenv('BUZ_DEV_NAME')) {
 			programArgs('--username', System.getenv('BUZ_DEV_NAME'))

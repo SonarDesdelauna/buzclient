@@ -104,6 +104,52 @@ pub struct State {
     pub status_line: Option<(String, bool, f64)>,
     /// Giocatori BuzClient collegati adesso: (in gioco, solo nel launcher). Solo numeri, dal server.
     pub online: Option<(u64, u64)>,
+    /// Dove si salvano le chat dell'account collegato (cifrate per l'utente di Windows).
+    chat_file: Option<std::path::PathBuf>,
+}
+
+impl State {
+    /// Carica le chat salvate per questo account (una volta, quando ci si collega la prima volta).
+    fn load_chats(&mut self, path: std::path::PathBuf) {
+        if self.chat_file.as_ref() == Some(&path) {
+            return;
+        }
+        self.chats.clear();
+        if let Some(v) = std::fs::read(&path).ok().and_then(|b| crate::win::unprotect(&b).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            && let Some(map) = v.as_object()
+        {
+            for (uuid, list) in map {
+                let msgs: Vec<Message> = list
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|m| Some(Message { mine: m["mine"].as_bool()?, text: m["text"].as_str()?.to_string(), at: m["at"].as_f64()?, delivered: m["delivered"].as_bool().unwrap_or(true) }))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.chats.insert(uuid.clone(), msgs);
+            }
+        }
+        self.chat_file = Some(path);
+    }
+
+    fn save_chats(&self) {
+        let Some(path) = &self.chat_file else { return };
+        let map: serde_json::Map<String, Value> = self
+            .chats
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::Array(v.iter().map(|m| json!({"mine": m.mine, "text": m.text, "at": m.at, "delivered": m.delivered})).collect())))
+            .collect();
+        if let Ok(data) = crate::win::protect(&serde_json::to_vec(&Value::Object(map)).unwrap_or_default()) {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let tmp = path.with_extension("tmp");
+            if std::fs::write(&tmp, data).is_ok() {
+                let _ = std::fs::rename(&tmp, path);
+            }
+        }
+    }
 }
 
 fn now() -> f64 {
@@ -168,7 +214,11 @@ impl State {
                 let before = std::mem::take(&mut self.friends);
                 self.friends = m["friends"].as_array().map(|a| a.iter().filter_map(parse).collect()).unwrap_or_default();
                 let keep: Vec<String> = self.friends.iter().map(|f| f.uuid.clone()).collect();
+                let before_chats = self.chats.len();
                 self.chats.retain(|k, _| keep.contains(k));
+                if self.chats.len() != before_chats {
+                    self.save_chats();
+                }
                 self.invites.retain(|k, _| keep.contains(k));
                 self.unread.retain(|k, _| keep.contains(k));
                 if self.loaded {
@@ -237,6 +287,7 @@ impl State {
         if list.len() > 100 {
             list.remove(0);
         }
+        self.save_chats();
     }
 }
 
@@ -259,11 +310,11 @@ pub struct Friends {
 }
 
 impl Friends {
-    pub fn start(repaint: eframe::egui::Context) -> Self {
+    pub fn start(repaint: eframe::egui::Context, data: std::path::PathBuf) -> Self {
         let state = Arc::new(Mutex::new(State::default()));
         let (tx, rx) = mpsc::channel();
         let shared = state.clone();
-        std::thread::spawn(move || run(rx, shared, repaint));
+        std::thread::spawn(move || run(rx, shared, repaint, data));
         Self { state, tx }
     }
 
@@ -304,7 +355,7 @@ fn url() -> String {
 }
 
 /// Thread del collegamento: si ricollega da solo con attesa crescente, e si ferma senza account.
-fn run(rx: Receiver<Command>, state: Arc<Mutex<State>>, repaint: eframe::egui::Context) {
+fn run(rx: Receiver<Command>, state: Arc<Mutex<State>>, repaint: eframe::egui::Context, data: std::path::PathBuf) {
     let mut account: Option<Account> = None;
     let mut wait = Duration::from_secs(1);
     loop {
@@ -317,6 +368,8 @@ fn run(rx: Receiver<Command>, state: Arc<Mutex<State>>, repaint: eframe::egui::C
             }
         }
         let acc = account.clone().unwrap();
+        // le chat restano anche quando il launcher si riavvia
+        state.lock().unwrap().load_chats(data.join("chats").join(format!("{}.bin", acc.uuid.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())));
         let result = session(&acc, &rx, &state, &repaint, &mut account);
         {
             let mut s = state.lock().unwrap();

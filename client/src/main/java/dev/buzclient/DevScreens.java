@@ -125,7 +125,7 @@ final class DevScreens {
 			clickTest(mc);
 			return;
 		}
-		if ("world".equals(MODE) || "music".equals(MODE) || "look".equals(MODE) || "party".equals(MODE) || "pets".equals(MODE) || "syncwatch".equals(MODE) || "fixcheck".equals(MODE) || "brightcheck".equals(MODE) || "packtest".equals(MODE) || "vanilla".equals(MODE) || "pausefx".equals(MODE)) {
+		if ("world".equals(MODE) || "music".equals(MODE) || "look".equals(MODE) || "party".equals(MODE) || "pets".equals(MODE) || "syncwatch".equals(MODE) || "fixcheck".equals(MODE) || "brightcheck".equals(MODE) || "packtest".equals(MODE) || "vanilla".equals(MODE) || "pausefx".equals(MODE) || "site".equals(MODE)) {
 			tickWorld(mc);
 			return;
 		}
@@ -532,6 +532,114 @@ final class DevScreens {
 
 	private static int spins;
 
+	/** Nasconde o mostra l'HUD, come F1. */
+	private static void hideHud(Minecraft mc, boolean hide) {
+		//? if >=26.1 {
+		if (mc.gui.hud.isHidden() != hide) {
+			mc.gui.hud.toggle();
+		}
+		//?} else
+		/*mc.options.hideGui = hide;*/
+	}
+
+	/** Comandi del server, relativi al giocatore. */
+	private static void at(Minecraft mc, String cmd) {
+		server(mc, "execute as @a at @s run " + cmd);
+	}
+
+	/**
+	 * Screenshot per il sito: un'isola d'erba con ciliegi al tramonto, il giocatore con un animaletto, l'HUD pulito e
+	 * il menu delle mod. Finestra grande con BUZ_DEV_SIZE.
+	 */
+	private static void tickSite(Minecraft mc) {
+		mc.options.pauseOnLostFocus = false;
+		int t = worldTicks;
+		var p = mc.player;
+		if (p == null) {
+			return;
+		}
+		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof BuzMenuScreen)) {
+			mc.gui.setScreen(null);
+		}
+		mc.mouseHandler.releaseMouse();
+		switch (t) {
+			case 10 -> {
+				for (HudModule m : BuzClient.get().modules().ofType(HudModule.class)) {
+					m.setEnabled(false);
+				}
+				server(mc, "gamemode creative @a");
+				server(mc, "weather clear");
+				server(mc, "gamerule doDaylightCycle false");
+				server(mc, "gamerule advance_time false");
+				server(mc, "time set 11300");
+				at(mc, "tp @s ~ 130 ~ 0 0");
+			}
+			case 30 -> {
+				at(mc, "fill ~-34 126 ~-34 ~34 127 ~34 minecraft:dirt");
+				at(mc, "fill ~-34 128 ~-34 ~34 128 ~34 minecraft:moss_block");
+				for (int y = 129; y < 147; y += 6) {
+					at(mc, "fill ~-34 " + y + " ~-34 ~34 " + (y + 5) + " ~34 minecraft:air");
+				}
+				at(mc, "fillbiome ~-34 110 ~-34 ~34 170 ~34 minecraft:cherry_grove");
+			}
+			case 40 -> {
+				int[][] trees = {{-9, -16}, {8, -19}, {-20, -10}, {21, -12}, {0, -27}, {-14, -26}, {15, -28}, {-25, 4}, {26, 2}, {-27, -20}, {28, -22}};
+				for (int[] tr : trees) {
+					at(mc, "place feature minecraft:cherry ~" + tr[0] + " 129 ~" + tr[1]);
+				}
+				for (int[] f : new int[][] {{-3, -5}, {4, -6}, {-9, -1}, {9, -2}, {0, -12}, {-6, 4}, {6, 5}, {-12, -12}, {12, -10}}) {
+					at(mc, "place feature minecraft:flower_cherry ~" + f[0] + " 129 ~" + f[1]);
+				}
+				// petali rosa sparsi sul muschio
+				java.util.Random r = new java.util.Random(7);
+				for (int i = 0; i < 160; i++) {
+					int x = r.nextInt(57) - 28, z = r.nextInt(57) - 28;
+					if (Math.abs(x) < 2 && Math.abs(z) < 2) {
+						continue;
+					}
+					at(mc, "setblock ~" + x + " 129 ~" + z + " minecraft:pink_petals[flower_amount=" + (1 + r.nextInt(4)) + ",facing=" + new String[] {"north", "south", "east", "west"}[r.nextInt(4)] + "] keep");
+				}
+				at(mc, "tp @s ~ 129 ~ 0 0");
+				mc.options.fov().set(50);
+			}
+			default -> {
+			}
+		}
+		if (t < 120) {
+			return;
+		}
+		p.setXRot(t < 185 ? 8 : -6);
+		var hud = new String[] {"fps", "keystrokes", "armor", "cps"};
+		switch (t) {
+			case 120 -> {
+				hideHud(mc, true);
+				p.setYRot(0);
+				mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+				dev.buzclient.cosmetic.EmotePlayer.debugWorn = java.util.stream.Stream.of("fox").map(dev.buzclient.cosmetic.Cosmetics::get).toList();
+			}
+			case 150 -> shot(mc, "site-fox");
+			case 155 -> dev.buzclient.cosmetic.EmotePlayer.debugWorn = java.util.stream.Stream.of("penguin", "santa_hat").map(dev.buzclient.cosmetic.Cosmetics::get).toList();
+			case 180 -> shot(mc, "site-penguin");
+			case 185 -> {
+				p.setYRot(180);
+				mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+			}
+			case 215 -> shot(mc, "site-scene");
+			case 220 -> {
+				hideHud(mc, false);
+				for (String id : hud) {
+					BuzClient.get().modules().get(id).setEnabled(true);
+				}
+			}
+			case 250 -> shot(mc, "site-hud");
+			case 255 -> mc.gui.setScreen(new BuzMenuScreen(null));
+			case 290 -> shot(mc, "site-menu");
+			case 300 -> mc.stop();
+			default -> {
+			}
+		}
+	}
+
 	private static void shot(Minecraft mc, String name) {
 		Screenshot.grab(mc.gameDirectory, "buz-debug-" + name.replace(':', '-') + ".png", mc.gameRenderer.mainRenderTarget(), 1, msg -> { });
 	}
@@ -588,6 +696,10 @@ final class DevScreens {
 		}
 		if ("pets".equals(MODE)) {
 			tickPets(mc);
+			return;
+		}
+		if ("site".equals(MODE)) {
+			tickSite(mc);
 			return;
 		}
 		if ("brightcheck".equals(MODE)) {

@@ -173,6 +173,18 @@ impl Launcher {
         let logo = crate::style(ctx);
         let (tx, rx) = mpsc::channel();
         let post = Post(tx, ctx.clone());
+        let chat_dir = target.data.clone();
+        let quit_ctx = ctx.clone();
+        crate::tray::start(ctx.clone(), TITLE, move || {
+            // chiude del tutto; se la finestra nascosta non risponde, esce comunque dopo qualche secondo
+            QUITTING.store(true, Relaxed);
+            quit_ctx.send_viewport_cmd(ViewportCommand::Close);
+            quit_ctx.request_repaint();
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                std::process::exit(0);
+            });
+        });
         let updates = post.clone();
         // dallo Store gli aggiornamenti arrivano dallo Store stesso
         if !win::packaged() {
@@ -214,7 +226,7 @@ impl Launcher {
             tab: Tab::Home,
             update: None,
             notice,
-            friends: Friends::start(ctx.clone()),
+            friends: Friends::start(ctx.clone(), chat_dir),
             faces: crate::faces::Faces::new(),
             friends_for: None,
             friend_sel: None,
@@ -586,6 +598,28 @@ impl Launcher {
         let tex = &self.cover(&ctx, edition);
         let uv = cover_uv(tex.size_vec2(), hero.size(), 0.06, (t * 0.05).sin() * 0.5 + 0.5);
         p.add(egui::epaint::RectShape::filled(hero, CornerRadius::same(20), Color32::WHITE).with_texture(tex.id(), uv));
+        // il riquadro è più largo dell'immagine: sopra lo sfondo tagliato si mette l'immagine intera, a tutta
+        // altezza e allineata a destra, che sfuma verso sinistra (così titolo e logo della copertina non si tagliano)
+        let ts = tex.size_vec2();
+        let fit_w = hero.height() * ts.x / ts.y;
+        if fit_w < hero.width() - 20.0 {
+            let full = Rect::from_min_max(pos2(hero.right() - fit_w, hero.top()), hero.max);
+            let fade = (fit_w * 0.3).min(160.0);
+            // a sinistra una striscia che sfuma, poi l'immagine intera con gli angoli tondi del riquadro
+            let split = full.left() + fade;
+            let u = fade / fit_w;
+            let mut mesh = egui::Mesh::with_texture(tex.id());
+            for (x, uu, a) in [(full.left(), 0.0, 0u8), (split, u, 255u8)] {
+                let c = Color32::from_white_alpha(a);
+                mesh.vertices.push(egui::epaint::Vertex { pos: pos2(x, full.top()), uv: pos2(uu, 0.0), color: c });
+                mesh.vertices.push(egui::epaint::Vertex { pos: pos2(x, full.bottom()), uv: pos2(uu, 1.0), color: c });
+            }
+            mesh.indices.extend_from_slice(&[0, 1, 2, 1, 3, 2]);
+            p.add(mesh);
+            let rest = Rect::from_min_max(pos2(split, full.top()), full.max);
+            let round = CornerRadius { nw: 0, sw: 0, ne: 20, se: 20 };
+            p.add(egui::epaint::RectShape::filled(rest, round, Color32::WHITE).with_texture(tex.id(), Rect::from_min_max(pos2(u, 0.0), pos2(1.0, 1.0))));
+        }
         let left = Rect::from_min_max(hero.min, pos2(hero.left() + hero.width() * 0.6, hero.bottom()));
         self.shade(&p, hero, 20, 175, left.width() / hero.width());
         p.rect_stroke(hero, 20.0, Stroke::new(1.0, Color32::from_white_alpha(16)), egui::StrokeKind::Inside);
@@ -729,15 +763,23 @@ impl Launcher {
         let p = ui.painter().clone();
         p.rect_filled(rect, 12.0, Color32::from_white_alpha((12.0 + 10.0 * hover) as u8));
         p.rect_stroke(rect, 12.0, Stroke::new(1.0, Color32::from_white_alpha(22)), egui::StrokeKind::Inside);
-        p.text(rect.left_top() + vec2(14.0, 12.0), Align2::LEFT_TOP, "Simple Voice Chat", FontId::proportional(14.0), if state == 2 { MUTED } else { Color32::WHITE });
+        // sotto il nome solo i problemi; acceso o spento lo dice già l'interruttore
         let sub = match state {
-            0 => l!("Controllo su Modrinth…", "Checking Modrinth…"),
-            2 => l!("Non disponibile per questa versione", "Not available for this version"),
-            3 => l!("Modrinth non risponde", "Modrinth isn't responding"),
-            _ if on => l!("Attiva: c'è quando avvii Minecraft", "On: ready when you start Minecraft"),
-            _ => l!("Chat vocale nei server che la usano", "Voice chat on servers that use it"),
+            0 => Some(l!("Controllo su Modrinth…", "Checking Modrinth…")),
+            2 => Some(l!("Non disponibile per questa versione", "Not available for this version")),
+            3 if !on => Some(l!("Modrinth non risponde", "Modrinth isn't responding")),
+            _ => None,
         };
-        p.text(rect.left_top() + vec2(14.0, 33.0), Align2::LEFT_TOP, sub, FontId::proportional(12.0), MUTED);
+        let name_color = if state == 2 { MUTED } else { Color32::WHITE };
+        match sub {
+            Some(sub) => {
+                p.text(rect.left_top() + vec2(14.0, 12.0), Align2::LEFT_TOP, "Simple Voice Chat", FontId::proportional(14.0), name_color);
+                p.text(rect.left_top() + vec2(14.0, 33.0), Align2::LEFT_TOP, sub, FontId::proportional(12.0), MUTED);
+            }
+            None => {
+                p.text(pos2(rect.left() + 14.0, rect.center().y), Align2::LEFT_CENTER, "Simple Voice Chat", FontId::proportional(14.0), name_color);
+            }
+        }
         // interruttore
         let t = ctx.animate_bool_with_time(ui.scope_id().with(("voice-on", i)), on && state != 2, 0.15);
         let sw = Rect::from_center_size(pos2(rect.right() - 32.0, rect.center().y), vec2(36.0, 20.0));
@@ -1034,10 +1076,12 @@ impl Launcher {
             (Job::Idle, None) => (l!("Accedi", "Sign in"), true),
         };
         let cancel = matches!(self.job, Job::Working { .. });
-        let r = ui.interact(button, ui.scope_id().with("play"), if enabled { Sense::click() } else { Sense::hover() });
+        // un id per posizione: nella home ce ne sono due (scheda e pannello laterale) e non devono confondersi
+        let id = ui.scope_id().with(("play", button.min.x as i32, button.min.y as i32));
+        let r = ui.interact(button, id, if enabled { Sense::click() } else { Sense::hover() });
         let ctx = ui.ctx();
-        let hover = ctx.animate_bool_with_time(ui.scope_id().with("play-h"), enabled && r.hovered(), 0.15);
-        let press = ctx.animate_bool_with_time(ui.scope_id().with("play-p"), r.is_pointer_button_down_on(), 0.08);
+        let hover = ctx.animate_bool_with_time(id.with("h"), enabled && r.hovered(), 0.15);
+        let press = ctx.animate_bool_with_time(id.with("p"), r.is_pointer_button_down_on(), 0.08);
         let b = button.expand(2.0 * hover - 2.0 * press);
         let p = ui.painter();
         let (fill, ink) = if cancel { (Color32::from_white_alpha(30), Color32::WHITE) } else if enabled { (Color32::WHITE, BG) } else { (Color32::from_gray(150), BG) };
@@ -1224,14 +1268,17 @@ impl Launcher {
             let s = self.friends.state.lock().unwrap();
             (s.connected, s.problem.clone())
         };
-        let (dot, label) = match (self.accounts.selected(), connected) {
-            (None, _) => (MUTED, l!("Accedi per vedere gli amici", "Sign in to see your friends").to_string()),
-            (_, true) => (OK, l!("Collegato", "Connected").to_string()),
-            (_, false) => (ACCENT, problem.map_or(l!("Mi collego…", "Connecting…").into(), |_| l!("Non collegato: riprovo da solo", "Not connected: retrying automatically").into())),
+        // da collegati non serve scritta: si mostra solo quando c'è qualcosa che non va
+        let status = match (self.accounts.selected(), connected) {
+            (None, _) => Some((MUTED, l!("Accedi per vedere gli amici", "Sign in to see your friends").to_string())),
+            (_, true) => None,
+            (_, false) => Some((ACCENT, problem.map_or(l!("Mi collego…", "Connecting…").into(), |_| l!("Non collegato: riprovo da solo", "Not connected: retrying automatically").into()))),
         };
-        let pulse = 0.6 + 0.4 * (fx::time(&ctx) * 3.0).sin().abs();
-        p.circle_filled(pos2(r.left() + 100.0, r.top() + 14.0), 4.0, dot.gamma_multiply(pulse));
-        p.text(pos2(r.left() + 110.0, r.top() + 14.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), MUTED);
+        if let Some((dot, label)) = status {
+            let pulse = 0.6 + 0.4 * (fx::time(&ctx) * 3.0).sin().abs();
+            p.circle_filled(pos2(r.left() + 100.0, r.top() + 14.0), 4.0, dot.gamma_multiply(pulse));
+            p.text(pos2(r.left() + 110.0, r.top() + 14.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), MUTED);
+        }
 
         let body = Rect::from_min_max(pos2(r.left(), r.top() + 44.0), r.max);
         let list_rect = Rect::from_min_size(body.min, vec2(300.0, body.height()));
@@ -1681,6 +1728,8 @@ impl eframe::App for Launcher {
         if ctx.input(|i| i.viewport().close_requested()) && self.settings.background && !QUITTING.load(Relaxed) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        } else if ctx.input(|i| i.viewport().close_requested()) {
+            crate::tray::remove();
         }
     }
 
