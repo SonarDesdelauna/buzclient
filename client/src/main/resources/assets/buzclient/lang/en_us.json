@@ -327,6 +327,7 @@
 	"buzclient.wheel.hint": "Change emotes from Right Shift, Cosmetics",
 	"buzclient.menu.tab.friends": "Friends",
 	"buzclient.setting.share_server": "Show friends the server you play on",
+	"buzclient.setting.discord_activity": "Show what you are playing on Discord",
 	"buzclient.friends.title": "BuzClient friends",
 	"buzclient.friends.add_hint": "Friend's Minecraft name…",
 	"buzclient.friends.chat_hint": "Write a message…",

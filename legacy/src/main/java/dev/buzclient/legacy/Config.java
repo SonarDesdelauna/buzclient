@@ -37,6 +37,7 @@ public final class Config {
 	public boolean shareLooks = true;
 	/** Gli amici vedono il server in cui giochi. */
 	public boolean shareServer = true;
+	public boolean discordActivity = true;
 
 	// ---- PvP
 	/** Illumina tutto, come la Visione notturna. */

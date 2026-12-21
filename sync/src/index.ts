@@ -3,6 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Hub, keyVerify, MAILBOX_MAX, MAILBOX_MS, newData, type Data, type Peer, type Store, type Verify } from "./protocol.ts";
 import MOJANG_KEYS from "./mojang-keys.json";
+import { candidate, publicList, type ServerRow, type ServerStore } from "./servers.ts";
 
 interface Env {
 	HUB: DurableObjectNamespace<SyncHub>;
@@ -16,7 +17,22 @@ const ADMIN_ORIGINS = ["https://sonardesdelauna.github.io", "http://localhost:87
 
 function cors(request: Request): Record<string, string> {
 	const origin = request.headers.get("Origin") ?? "";
-	return ADMIN_ORIGINS.includes(origin) ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization", Vary: "Origin" } : {};
+	return ADMIN_ORIGINS.includes(origin)
+		? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", Vary: "Origin" }
+		: {};
+}
+
+function authorized(request: Request, env: Env): boolean {
+	const token = env.ADMIN_TOKEN;
+	const given = (request.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+	return !!token && token.length >= 16 && same(given, token);
+}
+
+/** Chi manda una candidatura, senza tenere il suo indirizzo IP: solo un'impronta, per limitare lo spam. */
+async function senderOf(request: Request): Promise<string> {
+	const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+	const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("buzclient-servers:" + ip));
+	return [...new Uint8Array(hash).slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** Confronto a tempo costante, così il segreto non si indovina misurando le risposte. */
@@ -39,6 +55,20 @@ export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const url = new URL(request.url);
 		if (url.pathname === "/") return new Response("BuzClient Sync\n");
+		if (url.pathname.startsWith("/servers") || url.pathname.startsWith("/admin/servers")) {
+			const headers = url.pathname === "/servers" || /^\/servers\/[0-9a-f]+\/(logo|banner)$/.test(url.pathname) ? { "Access-Control-Allow-Origin": "*" } : cors(request);
+			if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+			if (url.pathname.startsWith("/admin/") && !authorized(request, env)) return new Response("Non autorizzato\n", { status: 401, headers });
+			if (url.pathname === "/servers/candidate") {
+				if (request.method !== "POST") return new Response("Serve POST\n", { status: 405, headers });
+				if (Number(request.headers.get("Content-Length") ?? 0) > 3_000_000) return Response.json({ error: "too_big" }, { status: 413, headers });
+			}
+			const forward = new Request(request.url, { method: request.method, headers: { "Content-Type": "application/json", "X-Sender": await senderOf(request) }, body: request.method === "POST" ? await request.text() : undefined });
+			const r = await env.HUB.get(env.HUB.idFromName("main")).fetch(forward);
+			const out = new Headers(r.headers);
+			for (const [k, v] of Object.entries(headers)) out.set(k, v);
+			return new Response(r.body, { status: r.status, headers: out });
+		}
 		if (url.pathname === "/admin/online") {
 			const headers = cors(request);
 			if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
@@ -108,7 +138,93 @@ class SqlStore implements Store {
 	}
 }
 
+/** I server candidati e approvati, con le loro immagini, nello stesso database SQLite. */
+class SqlServers implements ServerStore {
+	constructor(private sql: SqlStorage) {
+		sql.exec(
+			"CREATE TABLE IF NOT EXISTS servers (id TEXT PRIMARY KEY, name TEXT NOT NULL, ip TEXT NOT NULL, versions TEXT NOT NULL, modes TEXT NOT NULL, description TEXT NOT NULL, contact TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, sender TEXT NOT NULL, logo BLOB NOT NULL, logo_type TEXT NOT NULL, banner BLOB, banner_type TEXT)",
+		);
+		sql.exec("CREATE INDEX IF NOT EXISTS servers_ip ON servers (ip)");
+	}
+	private row(r: Record<string, SqlStorageValue>): ServerRow {
+		return {
+			id: String(r.id), name: String(r.name), ip: String(r.ip), versions: JSON.parse(String(r.versions)), modes: JSON.parse(String(r.modes)),
+			description: String(r.description), contact: String(r.contact), status: r.status as ServerRow["status"], created: Number(r.created), banner: r.has_banner === 1,
+		};
+	}
+	private static COLS = "id, name, ip, versions, modes, description, contact, status, created, banner IS NOT NULL AS has_banner";
+	all(): ServerRow[] {
+		return this.sql.exec(`SELECT ${SqlServers.COLS} FROM servers ORDER BY created DESC`).toArray().map((r) => this.row(r));
+	}
+	byIp(ip: string): ServerRow | null {
+		const r = this.sql.exec(`SELECT ${SqlServers.COLS} FROM servers WHERE ip = ?`, ip).toArray()[0];
+		return r ? this.row(r) : null;
+	}
+	insert(row: ServerRow, logo: Uint8Array, logoType: string, banner: Uint8Array | null, bannerType: string | null, sender: string): void {
+		this.sql.exec(
+			"INSERT INTO servers (id, name, ip, versions, modes, description, contact, status, created, sender, logo, logo_type, banner, banner_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			row.id, row.name, row.ip, JSON.stringify(row.versions), JSON.stringify(row.modes), row.description, row.contact, row.status, row.created, sender, logo, logoType, banner, bannerType,
+		);
+	}
+	setStatus(id: string, status: ServerRow["status"]): boolean {
+		return this.sql.exec("UPDATE servers SET status = ? WHERE id = ?", status, id).rowsWritten > 0;
+	}
+	remove(id: string): boolean {
+		return this.sql.exec("DELETE FROM servers WHERE id = ?", id).rowsWritten > 0;
+	}
+	image(id: string, which: "logo" | "banner") {
+		const col = which === "logo" ? "logo" : "banner";
+		const r = this.sql.exec<{ data: ArrayBuffer | null; type: string | null }>(`SELECT ${col} AS data, ${col}_type AS type FROM servers WHERE id = ?`, id).toArray()[0];
+		return r?.data && r.type ? { data: new Uint8Array(r.data), type: r.type } : null;
+	}
+	status(id: string): string | null {
+		const r = this.sql.exec<{ status: string }>("SELECT status FROM servers WHERE id = ?", id).toArray()[0];
+		return r?.status ?? null;
+	}
+	sentSince(sender: string, since: number): number {
+		return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM servers WHERE sender = ? AND created >= ?", sender, since).toArray()[0].n;
+	}
+	pendingCount(): number {
+		return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM servers WHERE status = 'pending'").toArray()[0].n;
+	}
+}
+
 export class SyncHub extends DurableObject<Env> {
+	private servers = new SqlServers(this.ctx.storage.sql);
+
+	/** Richieste HTTP per l'elenco dei server (l'autorizzazione admin l'ha già controllata il Worker). */
+	private serverRequest(request: Request, path: string, body: string): Response {
+		const json = (v: unknown, status = 200) => Response.json(v, { status, headers: { "Cache-Control": "no-store" } });
+		if (path === "/servers") {
+			return Response.json({ versions: ["26.3", "1.21.11", "1.8.9"], servers: publicList(this.servers) }, { headers: { "Cache-Control": "public, max-age=60" } });
+		}
+		if (path === "/servers/candidate") {
+			let parsed: Record<string, unknown>;
+			try {
+				parsed = JSON.parse(body);
+			} catch {
+				return json({ error: "invalid" }, 400);
+			}
+			const error = candidate(this.servers, parsed, request.headers.get("X-Sender") ?? "?", Date.now(), random().slice(0, 12));
+			return error ? json({ error }, 400) : json({ ok: true });
+		}
+		const img = /^\/(admin\/)?servers\/([0-9a-f]+)\/(logo|banner)$/.exec(path);
+		if (img) {
+			// le immagini dei server non ancora approvati le vede solo l'admin
+			if (!img[1] && this.servers.status(img[2]) !== "approved") return new Response("Non trovato\n", { status: 404 });
+			const found = this.servers.image(img[2], img[3] as "logo" | "banner");
+			if (!found) return new Response("Non trovato\n", { status: 404 });
+			return new Response(found.data, { headers: { "Content-Type": found.type, "Cache-Control": img[1] ? "no-store" : "public, max-age=3600", "X-Content-Type-Options": "nosniff" } });
+		}
+		if (path === "/admin/servers") return json({ servers: this.servers.all() });
+		const action = /^\/admin\/servers\/([0-9a-f]+)\/(approve|reject|delete)$/.exec(path);
+		if (action && request.method === "POST") {
+			const ok = action[2] === "delete" ? this.servers.remove(action[1]) : this.servers.setStatus(action[1], action[2] === "approve" ? "approved" : "rejected");
+			return json({ ok }, ok ? 200 : 404);
+		}
+		return new Response("Non trovato\n", { status: 404 });
+	}
+
 	private hub = new Hub(
 		() => this.ctx.getWebSockets().map((ws) => this.peer(ws)),
 		this.env.SYNC_TEST === "1" ? testVerify : keyVerify(MOJANG_KEYS),
@@ -145,7 +261,9 @@ export class SyncHub extends DurableObject<Env> {
 	}
 
 	async fetch(request: Request): Promise<Response> {
-		if (new URL(request.url).pathname === "/admin") {
+		const path = new URL(request.url).pathname;
+		if (path.startsWith("/servers") || path.startsWith("/admin/servers")) return this.serverRequest(request, path, request.method === "POST" ? await request.text() : "");
+		if (path === "/admin") {
 			const body = JSON.stringify({ at: Date.now(), ...this.hub.counts(), players: this.hub.snapshot() });
 			return new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 		}

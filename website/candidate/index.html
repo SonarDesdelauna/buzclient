@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add your server to BuzClient</title>
+<meta name="description" content="Add your Minecraft server to the BuzClient server list: players find it by version and game mode, and Discord shows its name while they play.">
+<link rel="icon" href="../logo.png">
+<link rel="stylesheet" href="../style.css">
+<style>
+.form { max-width: 720px; margin: 0 auto; }
+.form h1 { margin-bottom: 6px; }
+.field { margin: 22px 0; }
+.field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 8px; }
+.hint { color: #a6a6a6; font-size: 14px; margin: 6px 0 0; }
+.field input[type=text], .field textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 11px 14px; border-radius: 10px; border: 1px solid #ffffff2a; background: #161617; color: #f2f2f2; }
+.field textarea { min-height: 70px; resize: vertical; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips label { cursor: pointer; }
+.chips input { display: none; }
+.chips span { display: inline-block; padding: 7px 14px; border-radius: 99px; border: 1px solid #ffffff2a; background: #ffffff0a; font-size: 14px; user-select: none; }
+.chips input:checked + span { background: #ededed; color: #0b0b0c; border-color: #ededed; }
+.drop { display: flex; align-items: center; gap: 16px; padding: 14px; border: 1px dashed #ffffff33; border-radius: 12px; cursor: pointer; }
+.drop:hover { border-color: #ffffff66; }
+.drop canvas { border-radius: 10px; background: #ffffff10; flex: none; }
+.drop input { display: none; }
+.preview { margin-top: 30px; border: 1px solid #ffffff1c; border-radius: 14px; overflow: hidden; background: #ffffff08; }
+.preview .bn { height: 110px; background: #222 center/cover; }
+.preview .row2 { display: flex; gap: 14px; align-items: center; padding: 14px; }
+.preview img { width: 56px; height: 56px; border-radius: 10px; background: #ffffff14; }
+.msg { margin-top: 14px; font-size: 15px; }
+.msg.err { color: #ef4444; }
+.msg.ok { color: #4ade80; }
+button.button { border: 0; cursor: pointer; font: inherit; }
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="../"><img src="../logo.png" alt="">BuzClient</a>
+<a href="../#download">Download</a>
+<a href="../privacy.html">Privacy</a>
+<a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a>
+</header>
+<main>
+<form class="form" id="form" novalidate>
+	<h1>Add your server</h1>
+	<p>BuzClient players can find your server in the launcher's <b>Servers</b> list, filtered by version and game mode, and join it with one click. While they play, their Discord status shows <b>Playing on</b> your server's name and logo.</p>
+	<p class="hint">Every server is checked by hand before it appears. Free, no account needed.</p>
+
+	<div class="field">
+		<label for="name">Server name</label>
+		<input type="text" id="name" maxlength="32" placeholder="My Server" required>
+	</div>
+	<div class="field">
+		<label for="ip">Server address</label>
+		<input type="text" id="ip" maxlength="253" placeholder="play.example.net" required>
+		<p class="hint">The address players type in Multiplayer. Add <code>:port</code> only if it isn't 25565.</p>
+	</div>
+	<div class="field">
+		<span class="label">Versions</span>
+		<div class="chips" id="versions"></div>
+	</div>
+	<div class="field">
+		<span class="label">Game modes</span>
+		<div class="chips" id="modes"></div>
+	</div>
+	<div class="field">
+		<span class="label">Logo</span>
+		<label class="drop"><canvas id="logoPrev" width="64" height="64"></canvas><span>Square image, PNG or JPG. It's shown in the list and on Discord.</span><input type="file" id="logo" accept="image/png,image/jpeg,image/webp"></label>
+	</div>
+	<div class="field">
+		<span class="label">Banner <span class="hint">(optional)</span></span>
+		<label class="drop"><canvas id="bannerPrev" width="192" height="64"></canvas><span>Wide image, about 3:1, shown behind your server in the list.</span><input type="file" id="banner" accept="image/png,image/jpeg,image/webp"></label>
+	</div>
+	<div class="field">
+		<label for="description">Short description <span class="hint">(optional)</span></label>
+		<textarea id="description" maxlength="160" placeholder="Bedwars, Skywars and Practice with weekly events."></textarea>
+	</div>
+	<div class="field">
+		<label for="contact">Contact <span class="hint">(Discord name or email, only for us, never shown)</span></label>
+		<input type="text" id="contact" maxlength="80">
+	</div>
+
+	<div class="preview" id="preview" hidden><div class="bn" id="pvBanner"></div><div class="row2"><img id="pvLogo" alt=""><div><b id="pvName"></b><br><span class="hint" id="pvInfo"></span></div></div></div>
+
+	<p><button class="button" id="send">Send for review</button></p>
+	<p class="msg" id="msg"></p>
+	<p class="hint">By sending, you confirm you run this server or may represent it, and that the images are yours to use. We may remove a server at any time.</p>
+</form>
+</main>
+<script>
+const API = location.hostname === "localhost" ? "http://127.0.0.1:8787" : "https://buzclient-sync.windowshot-exe.workers.dev";
+const VERSIONS = ["26.3", "1.21.11", "1.8.9"];
+const MODES = { survival: "Survival", bedwars: "Bedwars", skywars: "Skywars", pvp: "PvP", practice: "Practice", kitpvp: "KitPvP", uhc: "UHC", prison: "Prison", skyblock: "Skyblock", factions: "Factions", lifesteal: "Lifesteal", roleplay: "Roleplay", minigames: "Minigames", creative: "Creative", other: "Other" };
+const ERRORS = {
+	name: "Write a name of at least 2 characters.", ip: "That address doesn't look right (no local or LAN addresses).", versions: "Choose at least one version.",
+	modes: "Choose at least one game mode.", logo: "Add a logo: PNG, JPG or WebP.", banner: "The banner image isn't valid.", exists: "This server is already in the list or waiting for review.",
+	too_many: "Too many requests from here today. Try again tomorrow.", busy: "Too many servers waiting for review right now. Try again in a few days.", too_big: "The images are too big.",
+};
+const $ = (id) => document.getElementById(id);
+function chips(el, items) {
+	for (const [value, label] of items) {
+		const l = document.createElement("label");
+		const i = document.createElement("input");
+		i.type = "checkbox";
+		i.value = value;
+		const s = document.createElement("span");
+		s.textContent = label;
+		l.append(i, s);
+		el.append(l);
+	}
+	el.addEventListener("change", preview);
+}
+chips($("versions"), VERSIONS.map((v) => [v, v]));
+chips($("modes"), Object.entries(MODES));
+const picked = (el) => [...el.querySelectorAll("input:checked")].map((i) => i.value);
+
+let logo = null, banner = null;
+/** Ridimensiona nel browser: logo 256x256 (ritagliato al centro), banner largo al massimo 1200 px. */
+function load(file, square) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = () => {
+			const c = document.createElement("canvas");
+			if (square) {
+				const s = Math.min(img.width, img.height);
+				c.width = c.height = 256;
+				c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
+				resolve(c.toDataURL("image/png"));
+			} else {
+				const w = Math.min(1200, img.width), h = Math.round(img.height * w / img.width);
+				c.width = w;
+				c.height = Math.min(h, 600);
+				c.getContext("2d").drawImage(img, 0, (h - c.height) / 2 * img.height / h, img.width, c.height * img.height / h, 0, 0, w, c.height);
+				resolve(c.toDataURL("image/jpeg", 0.86));
+			}
+			URL.revokeObjectURL(img.src);
+		};
+		img.onerror = reject;
+		img.src = URL.createObjectURL(file);
+	});
+}
+function draw(canvas, url) {
+	const img = new Image();
+	img.onload = () => {
+		const g = canvas.getContext("2d");
+		g.clearRect(0, 0, canvas.width, canvas.height);
+		const k = Math.max(canvas.width / img.width, canvas.height / img.height);
+		g.drawImage(img, (canvas.width - img.width * k) / 2, (canvas.height - img.height * k) / 2, img.width * k, img.height * k);
+	};
+	img.src = url;
+}
+$("logo").addEventListener("change", async (e) => { if (e.target.files[0]) { logo = await load(e.target.files[0], true); draw($("logoPrev"), logo); preview(); } });
+$("banner").addEventListener("change", async (e) => { if (e.target.files[0]) { banner = await load(e.target.files[0], false); draw($("bannerPrev"), banner); preview(); } });
+["name", "ip"].forEach((id) => $(id).addEventListener("input", preview));
+
+function preview() {
+	const has = $("name").value.trim() || logo;
+	$("preview").hidden = !has;
+	$("pvName").textContent = $("name").value.trim() || "Your server";
+	$("pvInfo").textContent = [$("ip").value.trim(), picked($("versions")).join(", "), picked($("modes")).map((m) => MODES[m]).join(", ")].filter(Boolean).join(" · ");
+	$("pvLogo").src = logo || "../logo.png";
+	$("pvBanner").style.backgroundImage = banner ? `url(${banner})` : "linear-gradient(120deg,#2a2a2e,#121213)";
+}
+
+$("form").addEventListener("submit", async (e) => {
+	e.preventDefault();
+	const msg = $("msg");
+	msg.className = "msg";
+	msg.textContent = "Sending…";
+	$("send").disabled = true;
+	const body = { name: $("name").value, ip: $("ip").value, versions: picked($("versions")), modes: picked($("modes")), logo, banner, description: $("description").value, contact: $("contact").value };
+	try {
+		const r = await fetch(API + "/servers/candidate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		const res = await r.json().catch(() => ({}));
+		if (r.ok) {
+			msg.className = "msg ok";
+			msg.textContent = "Sent! We'll check it soon. Once approved it appears in BuzClient's server list.";
+			$("form").reset();
+			logo = banner = null;
+			[$("logoPrev"), $("bannerPrev")].forEach((c) => c.getContext("2d").clearRect(0, 0, c.width, c.height));
+			preview();
+		} else {
+			msg.className = "msg err";
+			msg.textContent = ERRORS[res.error] ?? "Something went wrong, please try again.";
+		}
+	} catch {
+		msg.className = "msg err";
+		msg.textContent = "Can't reach the BuzClient server. Try again in a moment.";
+	}
+	$("send").disabled = false;
+});
+</script>
+</body>
+</html>

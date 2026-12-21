@@ -103,6 +103,7 @@ enum Page {
 enum Tab {
     Home,
     Versions,
+    Servers,
     Friends,
     Settings,
 }
@@ -158,6 +159,12 @@ pub struct Launcher {
     drawer_at: f32,
     /// Per versione: 0 controllo in corso, 1 Simple Voice Chat c'è, 2 non c'è, 3 Modrinth non risponde.
     voice_avail: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<&'static str, u8>>>,
+    /// Scheda Server: elenco, ricerca e filtri.
+    servers: crate::servers::Directory,
+    srv_search: String,
+    srv_version: Option<&'static str>,
+    srv_mode: Option<String>,
+    srv_scroll: f32,
 }
 
 impl Launcher {
@@ -217,6 +224,11 @@ impl Launcher {
             drawer: None,
             drawer_at: 0.0,
             voice_avail: Default::default(),
+            servers: Default::default(),
+            srv_search: String::new(),
+            srv_version: None,
+            srv_mode: None,
+            srv_scroll: 0.0,
         }
         .debug_tab()
     }
@@ -234,6 +246,7 @@ impl Launcher {
             Ok("friends") => self.tab = Tab::Friends,
             Ok("settings") => self.tab = Tab::Settings,
             Ok("versions") => self.tab = Tab::Versions,
+            Ok("servers") => self.tab = Tab::Servers,
             Ok("drawer") => self.drawer = Some(EDITIONS.iter().position(|e| e.mc == self.settings.mc).unwrap_or(0)),
             _ => {}
         }
@@ -478,7 +491,7 @@ impl Launcher {
             *y += 18.0;
         };
         section(&mut y, l!("GIOCA", "PLAY"));
-        for (tab, icon, label) in [(Tab::Home, Icon::Home, "Home"), (Tab::Versions, Icon::Layers, l!("Versioni", "Versions"))] {
+        for (tab, icon, label) in [(Tab::Home, Icon::Home, "Home"), (Tab::Versions, Icon::Layers, l!("Versioni", "Versions")), (Tab::Servers, Icon::Globe, "Server")] {
             if self.side_row(ui, Rect::from_min_size(pos2(x, y), vec2(w, 34.0)), icon, label, self.tab == tab, 0) {
                 self.set_tab(tab, &ctx);
             }
@@ -740,6 +753,208 @@ impl Launcher {
             let saved = self.settings.save(&self.target.data);
             self.saved(saved);
         }
+    }
+
+    /// Pillola cliccabile per i filtri; vero se cliccata.
+    fn filter_chip(ui: &mut egui::Ui, pos: egui::Pos2, text: &str, on: bool) -> (bool, f32) {
+        let p = ui.painter().clone();
+        let ink = if on { Color32::from_rgb(12, 12, 13) } else { Color32::from_gray(225) };
+        let galley = p.layout_no_wrap(text.to_string(), FontId::proportional(12.5), ink);
+        let rect = Rect::from_min_size(pos, vec2(galley.size().x + 24.0, 28.0));
+        let resp = ui.interact(rect, ui.scope_id().with(("chip", text)), Sense::click());
+        let fill = if on { Color32::from_gray(236) } else if resp.hovered() { Color32::from_white_alpha(26) } else { Color32::from_white_alpha(12) };
+        p.rect_filled(rect, 14.0, fill);
+        if !on {
+            p.rect_stroke(rect, 14.0, Stroke::new(1.0, Color32::from_white_alpha(26)), egui::StrokeKind::Inside);
+        }
+        p.galley(pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0), galley, ink);
+        (resp.clicked(), rect.width())
+    }
+
+    /// Scheda Server: i server che si sono candidati sul sito e sono stati approvati, con ricerca e filtri.
+    fn servers_page(&mut self, ui: &mut egui::Ui) {
+        use crate::servers::{List, matches, mode_name};
+        let ctx = ui.ctx().clone();
+        let r = ui.max_rect().shrink2(vec2(26.0, 24.0));
+        let p = ui.painter().clone();
+        p.text(r.left_top(), Align2::LEFT_TOP, "Server", FontId::proportional(20.0), Color32::WHITE);
+        // link al sito per candidarsi
+        let link_text = l!("Hai un server? Candidalo  ›", "Own a server? Add it  ›");
+        let lg = p.layout_no_wrap(link_text.into(), FontId::proportional(13.0), MUTED);
+        let link = Rect::from_min_size(pos2(r.right() - lg.size().x, r.top() + 4.0), lg.size());
+        let lr = ui.interact(link, ui.scope_id().with("candidate"), Sense::click());
+        p.galley(link.min, lg, if lr.hovered() { Color32::WHITE } else { MUTED });
+        if lr.clicked() {
+            app::open(crate::servers::CANDIDATE_PAGE);
+        }
+
+        // ricerca
+        let search = Rect::from_min_size(pos2(r.left(), r.top() + 40.0), vec2(260.0, 32.0));
+        ui.scope_builder(UiBuilder::new().max_rect(search), |ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.srv_search).hint_text(l!("Cerca un server o una modalità…", "Search a server or a mode…")).desired_width(260.0).char_limit(40).margin(vec2(10.0, 8.0)));
+        });
+        // versione
+        let mut x = search.right() + 14.0;
+        let y = search.top() + 2.0;
+        let versions: [(Option<&'static str>, &str); 4] = [(None, l!("Tutte", "All")), (Some(EDITIONS[0].mc), EDITIONS[0].mc), (Some(EDITIONS[1].mc), EDITIONS[1].mc), (Some(EDITIONS[2].mc), EDITIONS[2].mc)];
+        for (v, label) in versions {
+            let (clicked, w) = Self::filter_chip(ui, pos2(x, y), label, self.srv_version == v);
+            if clicked {
+                self.srv_version = v;
+                self.srv_scroll = 0.0;
+            }
+            x += w + 6.0;
+        }
+
+        let guard = self.servers.list(&ctx);
+        let list = match &guard.0 {
+            List::Loading => {
+                drop(guard);
+                p.text(pos2(r.left(), r.top() + 130.0), Align2::LEFT_TOP, l!("Carico i server…", "Loading servers…"), FontId::proportional(14.0), MUTED);
+                return;
+            }
+            List::Failed(e) => {
+                let e = e.clone();
+                drop(guard);
+                p.text(pos2(r.left(), r.top() + 130.0), Align2::LEFT_TOP, l!("Non riesco a caricare i server.", "Can't load the servers."), FontId::proportional(14.0), Color32::WHITE);
+                p.text(pos2(r.left(), r.top() + 152.0), Align2::LEFT_TOP, e, FontId::proportional(12.0), MUTED);
+                if fx::button(ui, Rect::from_min_size(pos2(r.left(), r.top() + 180.0), vec2(120.0, 32.0)), ui.scope_id().with("srv-retry"), l!("Riprova", "Retry"), 13.0, fx::Kind::Ghost, true).clicked() {
+                    self.servers.refresh();
+                }
+                return;
+            }
+            List::Ready(l) => l.clone(),
+        };
+        drop(guard);
+
+        // modalità presenti nell'elenco
+        let mut modes: Vec<String> = Vec::new();
+        for e in &list {
+            for m in &e.modes {
+                if !modes.contains(m) {
+                    modes.push(m.clone());
+                }
+            }
+        }
+        modes.sort_by_key(|m| mode_name(m).to_string());
+        let mut x = r.left();
+        let mut y = search.bottom() + 12.0;
+        let all = l!("Tutte le modalità", "All modes");
+        let mut chips: Vec<(Option<String>, String)> = vec![(None, all.to_string())];
+        chips.extend(modes.iter().map(|m| (Some(m.clone()), mode_name(m).to_string())));
+        for (m, label) in chips {
+            let w = Self::chip_w(ui, &label);
+            if x + w > r.right() {
+                x = r.left();
+                y += 34.0;
+            }
+            let (clicked, w) = Self::filter_chip(ui, pos2(x, y), &label, self.srv_mode == m);
+            if clicked {
+                self.srv_mode = m;
+                self.srv_scroll = 0.0;
+            }
+            x += w + 6.0;
+        }
+
+        let shown: Vec<_> = list.iter().filter(|e| matches(e, &self.srv_search, self.srv_version, self.srv_mode.as_deref())).cloned().collect();
+        let area = Rect::from_min_max(pos2(r.left(), y + 44.0), r.max);
+        if shown.is_empty() {
+            let text = if list.is_empty() { l!("Ancora nessun server. Il primo può essere il tuo!", "No servers yet. Yours could be the first!") } else { l!("Nessun server con questi filtri.", "No servers match these filters.") };
+            p.text(area.left_top(), Align2::LEFT_TOP, text, FontId::proportional(14.0), MUTED);
+            return;
+        }
+        // schede, due per riga, che scorrono con la rotella
+        let gap = 14.0;
+        let cw = (area.width() - gap) / 2.0;
+        let ch = 132.0;
+        let rows = shown.len().div_ceil(2) as f32;
+        let max = (rows * (ch + gap) - gap - area.height()).max(0.0);
+        if ui.rect_contains_pointer(area) {
+            self.srv_scroll -= ctx.input(|i| i.smooth_scroll_delta.y);
+        }
+        self.srv_scroll = self.srv_scroll.clamp(0.0, max);
+        let clip = ui.painter().with_clip_rect(area);
+        for (n, e) in shown.iter().enumerate() {
+            let card = Rect::from_min_size(area.min + vec2((cw + gap) * (n % 2) as f32, (ch + gap) * (n / 2) as f32 - self.srv_scroll), vec2(cw, ch));
+            if !card.intersects(area) {
+                continue;
+            }
+            if self.server_card(ui, &clip, card, area, e) {
+                self.join_listed(e);
+            }
+        }
+    }
+
+    fn chip_w(ui: &egui::Ui, text: &str) -> f32 {
+        ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(12.5), Color32::WHITE).size().x + 24.0
+    }
+
+    /// Una scheda dell'elenco server; vero se cliccata.
+    fn server_card(&mut self, ui: &mut egui::Ui, p: &egui::Painter, card: Rect, area: Rect, e: &crate::servers::Entry) -> bool {
+        let ctx = ui.ctx().clone();
+        let resp = ui.interact(card.intersect(area), ui.scope_id().with(("srv", &e.id)), Sense::click());
+        let hover = ctx.animate_bool_with_time(ui.scope_id().with(("srv-h", &e.id)), resp.hovered(), 0.15);
+        let banner = if e.banner { self.servers.image(&ctx, &e.id, "banner") } else { None };
+        match &banner {
+            Some(tex) => {
+                p.add(egui::epaint::RectShape::filled(card, CornerRadius::same(14), fx::lerp(Color32::from_gray(150), Color32::WHITE, hover)).with_texture(tex.id(), cover_uv(tex.size_vec2(), card.size(), 0.0, 0.5)));
+                self.shade(p, card, 14, 200, 0.9);
+            }
+            None => {
+                p.rect_filled(card, 14.0, Color32::from_white_alpha((12.0 + 8.0 * hover) as u8));
+            }
+        }
+        p.rect_stroke(card, 14.0, Stroke::new(1.0, Color32::from_white_alpha((22.0 + 40.0 * hover) as u8)), egui::StrokeKind::Inside);
+        let logo = Rect::from_min_size(card.min + vec2(16.0, 16.0), vec2(56.0, 56.0));
+        match self.servers.image(&ctx, &e.id, "logo") {
+            Some(tex) => {
+                p.add(egui::epaint::RectShape::filled(logo, CornerRadius::same(10), Color32::WHITE).with_texture(tex.id(), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))));
+            }
+            None => {
+                p.rect_filled(logo, 10.0, Color32::from_white_alpha(20));
+            }
+        }
+        let tx = logo.right() + 14.0;
+        p.text(pos2(tx, logo.top() + 4.0), Align2::LEFT_TOP, &e.name, FontId::proportional(17.0), Color32::WHITE);
+        p.text(pos2(tx, logo.top() + 30.0), Align2::LEFT_TOP, &e.ip, FontId::proportional(12.5), Color32::from_gray(200));
+        let modes = e.modes.iter().map(|m| crate::servers::mode_name(m)).collect::<Vec<_>>().join(" · ");
+        p.text(pos2(card.left() + 16.0, card.bottom() - 40.0), Align2::LEFT_TOP, modes, FontId::proportional(12.5), Color32::from_gray(225));
+        if !e.description.is_empty() {
+            let d = p.layout(e.description.clone(), FontId::proportional(11.5), MUTED, card.width() - 32.0);
+            p.galley(pos2(card.left() + 16.0, card.bottom() - 22.0), d, MUTED);
+        }
+        // versioni in alto a destra
+        let mut x = card.right() - 12.0;
+        for v in e.versions.iter().rev() {
+            let g = p.layout_no_wrap(v.clone(), FontId::proportional(11.0), Color32::WHITE);
+            let pill = Rect::from_min_size(pos2(x - g.size().x - 16.0, card.top() + 12.0), vec2(g.size().x + 16.0, 22.0));
+            p.rect_filled(pill, 11.0, Color32::from_black_alpha(140));
+            p.galley(pos2(pill.left() + 8.0, pill.center().y - g.size().y / 2.0), g, Color32::WHITE);
+            x = pill.left() - 6.0;
+        }
+        // "Entra" al passaggio del mouse
+        if hover > 0.01 {
+            let b = Rect::from_min_size(pos2(card.right() - 92.0, card.bottom() - 46.0), vec2(78.0, 32.0));
+            p.rect_filled(b, 16.0, Color32::WHITE.gamma_multiply(hover));
+            p.text(b.center(), Align2::CENTER_CENTER, l!("Entra", "Join"), FontId::proportional(13.0), Color32::from_rgb(12, 12, 13).gamma_multiply(hover));
+        }
+        resp.clicked()
+    }
+
+    /// Entra in un server dell'elenco: con la versione scelta nei filtri, o quella in uso, o la prima che il server accetta.
+    fn join_listed(&mut self, e: &crate::servers::Entry) {
+        if self.job != Job::Idle {
+            return;
+        }
+        let ok = |v: &str| e.versions.iter().any(|x| x == v);
+        let pick = self.srv_version.filter(|v| ok(v)).or_else(|| ok(self.settings.mc).then_some(self.settings.mc)).or_else(|| EDITIONS.iter().map(|x| x.mc).find(|v| ok(v)));
+        let Some(mc) = pick else { return };
+        if self.settings.mc != mc {
+            self.settings.mc = install::edition(mc).mc;
+            let saved = self.settings.save(&self.target.data);
+            self.saved(saved);
+        }
+        self.play_into(Some(e.ip.clone()));
     }
 
     /// In alto a destra nella home: quanti giocatori BuzClient sono collegati adesso, in gioco o nel launcher.
@@ -1389,6 +1604,7 @@ enum Icon {
     Gear,
     Folder,
     People,
+    Globe,
 }
 
 /// Icone disegnate a linee, per non dipendere da caratteri o immagini esterne.
@@ -1428,6 +1644,13 @@ fn paint_icon(p: &egui::Painter, icon: Icon, r: Rect, c: Color32) {
                 let pts = vec![at(0.5, y - 0.18), at(0.95, y), at(0.5, y + 0.18), at(0.05, y)];
                 if i == 0 { p.add(egui::Shape::closed_line(pts, s)); } else { p.add(egui::Shape::line(vec![at(0.05, y), at(0.5, y + 0.18), at(0.95, y)], s)); }
             }
+        }
+        Icon::Globe => {
+            let c = r.center();
+            let rad = r.width() * 0.45;
+            p.circle_stroke(c, rad, s);
+            p.add(egui::Shape::closed_line((0..24).map(|i| { let a = i as f32 / 24.0 * std::f32::consts::TAU; c + vec2(a.cos() * rad * 0.42, a.sin() * rad) }).collect(), s));
+            p.line_segment([at(0.05, 0.5), at(0.95, 0.5)], s);
         }
         Icon::Folder => {
             p.add(egui::Shape::closed_line(vec![at(0.05, 0.15), at(0.4, 0.15), at(0.5, 0.3), at(0.95, 0.3), at(0.95, 0.88), at(0.05, 0.88)], s));
@@ -1480,6 +1703,7 @@ impl eframe::App for Launcher {
                 match self.tab {
                     Tab::Home => self.home(ui),
                     Tab::Versions => self.versions_page(ui),
+                    Tab::Servers => self.servers_page(ui),
                     Tab::Friends => self.friends_page(ui),
                     Tab::Settings => self.settings_page(ui),
                 }

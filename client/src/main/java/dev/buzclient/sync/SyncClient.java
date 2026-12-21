@@ -365,6 +365,29 @@ public final class SyncClient {
 		sendAsync(msg("forget", null, null));
 	}
 
+	private String sentDiscord;
+
+	/** L'attività su Discord: va anche senza il collegamento agli amici. */
+	private void discord(Minecraft mc) {
+		BuzClient c = BuzClient.get();
+		boolean on = c == null || c.clientSettings() == null || c.clientSettings().discordActivity.get();
+		DiscordPresence.setEnabled(on);
+		String where = mc.level == null || mc.player == null ? "menu" : mc.isLocalServer() ? "single" : "server";
+		String server = null;
+		if ("server".equals(where)) {
+			var data = mc.getCurrentServer();
+			boolean share = c != null && c.clientSettings() != null && c.clientSettings().shareServer.get();
+			if (share && data != null && !data.isRealm() && !data.isLan()) {
+				server = data.ip;
+			}
+		}
+		String key = where + "|" + server;
+		if (!key.equals(sentDiscord)) {
+			sentDiscord = key;
+			DiscordPresence.update(where, server, net.minecraft.SharedConstants.getCurrentVersion().name());
+		}
+	}
+
 	/** Dove sei, per gli amici: nel menu, in single player o in un server (con l'indirizzo, se lo condividi). */
 	private void presence(Minecraft mc) {
 		String where;
@@ -401,6 +424,7 @@ public final class SyncClient {
 
 	/** Ogni tick: manda solo quello che è cambiato (cosmetici indossati, giocatori visibili). */
 	public void tick(Minecraft mc) {
+		discord(mc);
 		if (!ready) {
 			return;
 		}

@@ -246,6 +246,23 @@ public final class LegacySync {
 		}
 	}
 
+	private String sentDiscord;
+
+	/** L'attività su Discord: va anche senza il collegamento agli amici. */
+	private void discord(MinecraftClient mc) {
+		dev.buzclient.sync.DiscordPresence.setEnabled(BuzLegacy.config().discordActivity);
+		String where = mc.world == null ? "menu" : mc.isIntegratedServerRunning() ? "single" : "server";
+		String server = null;
+		if ("server".equals(where) && BuzLegacy.config().shareServer && mc.getCurrentServerEntry() != null) {
+			server = mc.getCurrentServerEntry().address;
+		}
+		String key = where + "|" + server;
+		if (!key.equals(sentDiscord)) {
+			sentDiscord = key;
+			dev.buzclient.sync.DiscordPresence.update(where, server, "1.8.9");
+		}
+	}
+
 	/** Dove sei, per gli amici (come nelle versioni nuove). */
 	private void presence(MinecraftClient mc) {
 		String where = mc.world == null ? "menu" : mc.isIntegratedServerRunning() ? "single" : "server";
@@ -299,6 +316,7 @@ public final class LegacySync {
 
 	/** A ogni tick: cosa indosso e quali giocatori mi interessano (vicini e nella lista Tab). */
 	public void tick(MinecraftClient mc) {
+		discord(mc);
 		if (ready) {
 			presence(mc);
 		}

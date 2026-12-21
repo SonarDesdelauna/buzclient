@@ -31,6 +31,7 @@ def copyShared = tasks.register('copyShared', Sync) {
 	from('../client/src/main/java/dev/buzclient/sync') {
 		include 'SyncState.java'
 		include 'Friends.java'
+		include 'DiscordPresence.java'
 		into 'dev/buzclient/sync'
 	}
 	into sharedDir

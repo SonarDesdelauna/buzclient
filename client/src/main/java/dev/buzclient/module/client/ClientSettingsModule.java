@@ -20,6 +20,7 @@ public final class ClientSettingsModule extends Module {
 	public final BoolSetting shareLooks = add(new BoolSetting("share_looks_v2", "buzclient.setting.share_looks", true));
 	/** Gli amici BuzClient vedono l'indirizzo del server in cui giochi e possono entrarci. */
 	public final BoolSetting shareServer = add(new BoolSetting("share_server", "buzclient.setting.share_server", true));
+	public final BoolSetting discordActivity = add(new BoolSetting("discord_activity", "buzclient.setting.discord_activity", true));
 	public final BoolSetting customTitleScreen = add(new BoolSetting("custom_title", "buzclient.setting.custom_title", true));
 
 	public ClientSettingsModule() {

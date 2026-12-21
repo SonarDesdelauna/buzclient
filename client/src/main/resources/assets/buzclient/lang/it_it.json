@@ -327,6 +327,7 @@
 	"buzclient.wheel.hint": "Cambia i balletti da Shift destro, Cosmetici",
 	"buzclient.menu.tab.friends": "Amici",
 	"buzclient.setting.share_server": "Mostra agli amici il server in cui giochi",
+	"buzclient.setting.discord_activity": "Mostra su Discord a cosa stai giocando",
 	"buzclient.friends.title": "Amici BuzClient",
 	"buzclient.friends.add_hint": "Nome Minecraft dell'amico…",
 	"buzclient.friends.chat_hint": "Scrivi un messaggio…",

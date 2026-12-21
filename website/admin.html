@@ -34,6 +34,19 @@ button { cursor: pointer; background: #ededed; color: #0b0b0c; border: 0; font-w
 .link { background: none; color: #a6a6a6; font-weight: 400; padding: 4px 8px; }
 .error { color: #ef4444; font-size: 13px; }
 .empty { padding: 30px; text-align: center; color: #a6a6a6; }
+h2 { font-size: 17px; margin: 34px 0 12px; }
+.srv { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-bottom: 1px solid #ffffff12; }
+.srv:last-child { border-bottom: 0; }
+.srv img.logo { width: 48px; height: 48px; border-radius: 8px; background: #ffffff14; flex: none; }
+.srv img.banner { width: 150px; height: 50px; object-fit: cover; border-radius: 6px; flex: none; }
+.srv .info { flex: 1; min-width: 0; }
+.srv .info b { font-size: 15px; }
+.srv .actions { display: flex; gap: 6px; flex: none; }
+.srv .actions button { padding: 6px 12px; font-size: 13px; }
+.srv .actions .no { background: #ffffff14; color: #f2f2f2; }
+.pending { background: #facc1522; color: #facc15; }
+.approved { background: #4ade8022; color: #4ade80; }
+.rejected { background: #ef444422; color: #ef4444; }
 </style>
 </head>
 <body>
@@ -65,6 +78,10 @@ button { cursor: pointer; background: #ededed; color: #0b0b0c; border: 0; font-w
 			</table>
 		</div>
 		<p class="muted">Il server compare solo se il giocatore lo condivide (opzione in BuzClient). Si aggiorna ogni 10 secondi.</p>
+
+		<h2>Server candidati e approvati</h2>
+		<p class="muted">I server si candidano da <a href="candidate/" style="color:#cfcfd2">/candidate</a>. Solo quelli approvati compaiono nel launcher e su Discord.</p>
+		<div class="card" id="servers"></div>
 	</section>
 </main>
 <script>
@@ -109,6 +126,93 @@ function render(data) {
 	}
 }
 
+const MODES = { survival: "Survival", bedwars: "Bedwars", skywars: "Skywars", pvp: "PvP", practice: "Practice", kitpvp: "KitPvP", uhc: "UHC", prison: "Prison", skyblock: "Skyblock", factions: "Factions", lifesteal: "Lifesteal", roleplay: "Roleplay", minigames: "Minigiochi", creative: "Creative", other: "Altro" };
+const STATUS = { pending: "In attesa", approved: "Approvato", rejected: "Rifiutato" };
+const BASE = API.replace(/\/admin\/online$/, "");
+const images = new Map();
+let serversShown = "";
+
+/** Immagini dei server (anche quelli in attesa): con la chiave, quindi via fetch. */
+async function image(id, which) {
+	const key = id + which;
+	if (!images.has(key)) {
+		images.set(key, fetch(`${BASE}/admin/servers/${id}/${which}`, { headers: { Authorization: "Bearer " + localStorage.getItem(KEY) } })
+			.then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : "")));
+	}
+	return images.get(key);
+}
+
+async function act(id, what) {
+	if (what === "delete" && !confirm("Eliminare del tutto questo server?")) return;
+	await fetch(`${BASE}/admin/servers/${id}/${what}`, { method: "POST", headers: { Authorization: "Bearer " + localStorage.getItem(KEY) } });
+	serversShown = "";
+	loadServers();
+}
+
+async function loadServers() {
+	const r = await fetch(BASE + "/admin/servers", { headers: { Authorization: "Bearer " + localStorage.getItem(KEY) }, cache: "no-store" });
+	if (!r.ok) return;
+	const { servers } = await r.json();
+	const sig = JSON.stringify(servers);
+	if (sig === serversShown) return;
+	serversShown = sig;
+	const box = $("servers");
+	box.replaceChildren();
+	if (servers.length === 0) {
+		const e = document.createElement("div");
+		e.className = "empty";
+		e.textContent = "Nessuna candidatura per ora.";
+		box.append(e);
+		return;
+	}
+	// prima quelli in attesa
+	servers.sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1));
+	for (const s of servers) {
+		const row = document.createElement("div");
+		row.className = "srv";
+		const logo = document.createElement("img");
+		logo.className = "logo";
+		logo.alt = "";
+		image(s.id, "logo").then((u) => (logo.src = u));
+		const info = document.createElement("div");
+		info.className = "info";
+		const name = document.createElement("b");
+		name.textContent = s.name + " ";
+		const pill = document.createElement("span");
+		pill.className = "pill " + s.status;
+		pill.textContent = STATUS[s.status];
+		const line = document.createElement("div");
+		line.className = "muted";
+		line.textContent = [s.ip, s.versions.join(", "), s.modes.map((m) => MODES[m] ?? m).join(", ")].join(" · ");
+		const extra = document.createElement("div");
+		extra.className = "muted";
+		extra.textContent = [s.description, s.contact && "Contatto: " + s.contact, new Date(s.created).toLocaleDateString("it-IT")].filter(Boolean).join(" · ");
+		info.append(name, pill, line, extra);
+		row.append(logo, info);
+		if (s.banner) {
+			const b = document.createElement("img");
+			b.className = "banner";
+			b.alt = "";
+			image(s.id, "banner").then((u) => (b.src = u));
+			row.append(b);
+		}
+		const actions = document.createElement("div");
+		actions.className = "actions";
+		const button = (label, what, cls) => {
+			const x = document.createElement("button");
+			x.textContent = label;
+			if (cls) x.className = cls;
+			x.addEventListener("click", () => act(s.id, what));
+			actions.append(x);
+		};
+		if (s.status !== "approved") button("Approva", "approve");
+		if (s.status !== "rejected") button("Rifiuta", "reject", "no");
+		button("Elimina", "delete", "no");
+		row.append(actions);
+		box.append(row);
+	}
+}
+
 async function load() {
 	const token = localStorage.getItem(KEY);
 	if (!token) return showLogin();
@@ -123,6 +227,7 @@ async function load() {
 		$("panel").hidden = false;
 		$("logout").hidden = false;
 		render(await r.json());
+		loadServers();
 	} catch (e) {
 		$("updated").textContent = "Server non raggiungibile, riprovo…";
 	}

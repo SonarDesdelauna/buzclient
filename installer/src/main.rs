@@ -13,6 +13,7 @@ mod game;
 mod install;
 mod launcher;
 mod net;
+mod servers;
 mod shared;
 mod skin3d;
 mod update;
