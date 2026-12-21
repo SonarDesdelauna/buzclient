@@ -3,61 +3,309 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BuzClient: a client mod for Minecraft: Java Edition</title>
-<meta name="description" content="BuzClient is an independent Fabric client mod for Minecraft: Java Edition with a customizable HUD, music widget, cosmetics and emotes.">
+<title>BuzClient: Minecraft, your way</title>
+<meta name="description" content="BuzClient is a free launcher and client for Minecraft: Java Edition. A HUD you arrange yourself, pets and cosmetics, friends and chat, a server list and Discord activity. For 26.3, 1.21.11 and 1.8.9.">
 <link rel="icon" href="logo.png">
-<link rel="stylesheet" href="style.css">
+<style>
+@font-face{font-family:Inter;src:url(inter.ttf);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+:root{--bg:#120d08;--bg2:#1c130b;--card:#ffffff0a;--line:#ffffff17;--text:#fbf4ea;--muted:#c7b9a6;--gold:#ffd53d;--orange:#ff9a1f;--deep:#3a1f08}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:hidden}
+a{color:inherit}
+a:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:8px}
+.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+
+/* fondo: bagliore caldo e blocchi che galleggiano */
+.sky{position:absolute;inset:0 0 auto 0;height:1100px;overflow:hidden;pointer-events:none;z-index:0;
+	background:radial-gradient(1100px 620px at 50% -80px,#7a3c0c 0%,#3b1d07 45%,transparent 75%),linear-gradient(#1f1309,var(--bg) 1000px)}
+.block{position:absolute;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.16);opacity:.55;
+	background:linear-gradient(135deg,#ffcf4d,#ff8a00 60%,#b44f00);box-shadow:inset calc(var(--s)*-.12) calc(var(--s)*-.12) 0 #0003,inset calc(var(--s)*.08) calc(var(--s)*.08) 0 #fff4;
+	animation:float var(--d) ease-in-out infinite alternate;filter:blur(var(--b,0))}
+@keyframes float{from{transform:translateY(-14px) rotate(var(--r))}to{transform:translateY(16px) rotate(calc(var(--r) + 12deg))}}
+@media (prefers-reduced-motion:reduce){.block,.reveal{animation:none!important;transition:none!important}}
+
+/* barra in alto */
+nav{position:sticky;top:0;z-index:20;border-bottom:1px solid transparent;transition:border-color .2s,background .2s}
+nav.scrolled{border-color:var(--line);background:#120d08cc;backdrop-filter:blur(14px)}
+nav .wrap{display:flex;align-items:center;gap:30px;height:72px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;text-decoration:none;margin-right:auto}
+.brand img{width:32px;height:32px}
+.links{display:flex;gap:28px}
+.links a{color:var(--muted);text-decoration:none;font-size:15px;font-weight:500}
+.links a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:11px 22px;font-weight:600;font-size:15px;text-decoration:none;transition:transform .15s,box-shadow .15s,background .15s}
+.btn:hover{transform:translateY(-2px)}
+.btn.light{background:#fff7ec;color:#1b1209;box-shadow:0 8px 30px #ff9a1f33}
+.btn.light:hover{box-shadow:0 12px 40px #ff9a1f55}
+.btn.ghost{border:1px solid #ffffff2e;color:var(--text);background:#ffffff08}
+.btn.ghost:hover{background:#ffffff14}
+.btn.big{padding:16px 30px;font-size:17px}
+.btn svg{width:18px;height:18px;flex:none}
+
+/* hero */
+header.hero{position:relative;z-index:1;text-align:center;padding:90px 0 40px}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:6px 6px 6px 16px;border-radius:999px;border:1px solid var(--line);background:#00000040;font-size:14px;font-weight:500;text-decoration:none}
+.pill b{background:#fff7ec;color:#1b1209;border-radius:999px;padding:5px 13px;font-weight:600}
+h1{font-size:clamp(52px,9vw,112px);line-height:.95;letter-spacing:-.045em;margin:34px 0 26px;font-weight:700}
+h1 .serif{background:linear-gradient(90deg,var(--gold),var(--orange));-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.08em}
+.lead{max-width:640px;margin:0 auto;color:var(--muted);font-size:19px}
+.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:38px 0 14px}
+.note{color:#ffffff80;font-size:13px;margin:0}
+
+/* finestra del launcher, disegnata in HTML */
+.stage{position:relative;z-index:1;margin:56px auto 0;max-width:1100px;padding:0 28px}
+.stage::before{content:"";position:absolute;inset:8% 6% -6%;background:radial-gradient(closest-side,#ff9a1f55,transparent);filter:blur(40px);z-index:-1}
+.app{border-radius:18px;border:1px solid #ffffff1f;background:#121214;box-shadow:0 40px 120px #000a;overflow:hidden;display:grid;grid-template-columns:200px 1fr;aspect-ratio:16/9.4;text-align:left;font-size:13px}
+.side{background:#101012;border-right:1px solid #ffffff10;padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.side .b{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin:0 6px 18px}
+.side .b img{width:20px}
+.side small{color:#8d8d95;font-size:10px;margin:8px 8px 4px;letter-spacing:.04em}
+.side span{padding:7px 10px;border-radius:8px;color:#d8d8dc}
+.side span.on{background:#ffffff14;color:#fff;font-weight:600}
+.side .acc{margin-top:auto;display:flex;align-items:center;gap:8px;padding:8px;border-top:1px solid #ffffff10}
+.side .acc i{width:26px;height:26px;border-radius:6px;background:linear-gradient(135deg,#ffd53d,#ff8a00)}
+.main{padding:22px 26px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.main .top{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600}
+.online{font-size:11px;font-weight:500;color:#ddd;border:1px solid #ffffff22;border-radius:99px;padding:3px 10px}
+.online::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:6px}
+.cover{flex:1;border-radius:14px;background:url(fox.png) center/cover;position:relative;overflow:hidden;min-height:0}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#000c,#0004 55%,transparent)}
+.cover div{position:absolute;left:24px;bottom:22px;z-index:1}
+.cover em{font-style:normal;color:#ffffffcc;font-size:12px}
+.cover strong{display:block;font-size:52px;line-height:1;font-weight:300;letter-spacing:-.03em;margin:2px 0 6px}
+.cover .play{display:inline-block;margin-top:12px;background:#fff;color:#111;border-radius:99px;padding:8px 22px;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;height:62px}
+.cards div{border-radius:10px;background:#ffffff0d;border:1px solid #ffffff14;padding:10px 12px;font-weight:600}
+.cards div.sel{border-color:#fff}
+.cards small{display:block;color:#aaa;font-weight:400;font-size:10px}
+
+/* sezioni */
+section{position:relative;z-index:1}
+section.wrap{padding-top:130px}
+.eyebrow{color:var(--gold);font-weight:600;font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 14px}
+h2{font-size:clamp(36px,5.5vw,64px);line-height:1.02;letter-spacing:-.035em;margin:0 0 18px;font-weight:700}
+h2 .serif{color:var(--gold)}
+.center{text-align:center}
+.center .lead{margin-bottom:50px}
+
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.feat{background:linear-gradient(180deg,#ffffff0c,#ffffff05);border:1px solid var(--line);border-radius:20px;padding:26px;transition:transform .2s,border-color .2s}
+.feat:hover{transform:translateY(-4px);border-color:#ffd53d55}
+.feat .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#ffd53d,#ff8a00);color:#2b1606;margin-bottom:18px}
+.feat .ic svg{width:22px;height:22px}
+.feat h3{margin:0 0 8px;font-size:18px;letter-spacing:-.01em}
+.feat p{margin:0;color:var(--muted);font-size:15px;line-height:1.55}
+.feat.wide{grid-column:span 2}
+
+.show{display:grid;grid-template-columns:1.25fr 1fr;gap:64px;align-items:center}
+.show.flip{grid-template-columns:1fr 1.25fr}
+.show.flip .shot{order:2}
+.shot{width:100%;height:auto;border-radius:20px;border:1px solid var(--line);box-shadow:0 30px 80px #0009;display:block}
+.show p{color:var(--muted);font-size:18px}
+.ticks{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:10px}
+.ticks li{padding-left:30px;position:relative;color:var(--text)}
+.ticks li::before{content:"";position:absolute;left:0;top:7px;width:16px;height:16px;border-radius:5px;background:linear-gradient(135deg,#ffd53d,#ff8a00)}
+
+.versions{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.ver{border-radius:22px;padding:30px;border:1px solid var(--line);background:radial-gradient(400px 200px at 0 0,#ff9a1f26,transparent),#ffffff06}
+.ver small{color:var(--gold);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+.ver strong{display:block;font-size:54px;letter-spacing:-.04em;line-height:1.1;margin:8px 0 6px}
+.ver p{margin:0;color:var(--muted);font-size:15px}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;counter-reset:s}
+.step{border:1px solid var(--line);border-radius:20px;padding:28px;background:#ffffff06;counter-increment:s}
+.step::before{content:counter(s);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#fff7ec;color:#1b1209;font-weight:700;margin-bottom:16px}
+.step h3{margin:0 0 8px;font-size:18px}
+.step p{margin:0;color:var(--muted);font-size:15px}
+
+.final{margin:120px 0 0;border-radius:32px;padding:80px 28px;text-align:center;position:relative;overflow:hidden;
+	background:radial-gradient(600px 300px at 50% 120%,#ff9a1f66,transparent),linear-gradient(135deg,#3a1f08,#1c130b);border:1px solid #ffd53d33}
+.final img{width:84px;height:84px;margin-bottom:10px}
+
+footer{position:relative;z-index:1;margin-top:90px;border-top:1px solid var(--line);padding:40px 0 50px;color:#ffffff80;font-size:13px}
+footer .wrap{display:flex;gap:40px;justify-content:space-between;flex-wrap:wrap}
+footer nav{position:static;background:none;backdrop-filter:none;border:0;display:flex;gap:22px}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--text)}
+footer p{margin:4px 0;max-width:620px}
+
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+
+@media (max-width:980px){
+	.grid{grid-template-columns:repeat(2,1fr)}
+	.show,.show.flip{grid-template-columns:1fr;gap:32px}
+	.show.flip .shot{order:0}
+	.versions,.steps{grid-template-columns:1fr}
+	.links{display:none}
+}
+@media (max-width:640px){
+	.grid{grid-template-columns:1fr}
+	.feat.wide{grid-column:auto}
+	.app{grid-template-columns:1fr;aspect-ratio:auto}
+	.side{display:none}
+	.cover{min-height:260px}
+	.cards{grid-template-columns:repeat(3,1fr);height:auto}
+	nav .btn{display:none}
+	header.hero{padding-top:60px}
+}
+</style>
 </head>
 <body>
-<header>
-<a class="brand" href="./"><img src="logo.png" alt="">BuzClient</a>
-<a href="./#download">Download</a>
-<a href="privacy.html">Privacy</a>
-<a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a>
+<div class="sky" aria-hidden="true">
+	<i class="block" style="--s:70px;--d:7s;--r:12deg;left:6%;top:240px"></i>
+	<i class="block" style="--s:38px;--d:9s;--r:-20deg;left:16%;top:520px;--b:1px"></i>
+	<i class="block" style="--s:110px;--d:11s;--r:8deg;right:5%;top:180px;--b:2px"></i>
+	<i class="block" style="--s:46px;--d:8s;--r:30deg;right:17%;top:470px"></i>
+	<i class="block" style="--s:26px;--d:6s;--r:-10deg;left:30%;top:140px;--b:1px"></i>
+	<i class="block" style="--s:30px;--d:10s;--r:18deg;right:30%;top:100px;--b:1px"></i>
+</div>
+
+<nav id="nav">
+	<div class="wrap">
+		<a class="brand" href="./"><img src="logo.png" alt="">BuzClient</a>
+		<div class="links">
+			<a href="#features">Features</a>
+			<a href="#versions">Versions</a>
+			<a href="candidate/">Add your server</a>
+			<a href="privacy.html">Privacy</a>
+			<a href="https://github.com/SonarDesdelauna/buzclient/releases">Changelog</a>
+		</div>
+		<a class="btn light" href="#download">Download</a>
+	</div>
+</nav>
+
+<header class="hero">
+	<div class="wrap">
+		<a class="pill" href="candidate/">New: server list and Discord activity <b>Add your server ↗</b></a>
+		<h1>Your Minecraft,<br><span class="serif">your way.</span></h1>
+		<p class="lead">BuzClient is a free launcher and client for Minecraft: Java Edition. Arrange your own HUD, bring a pet along, chat with friends and find servers to play on, all in one place.</p>
+		<div class="cta">
+			<a class="btn light big" href="https://github.com/SonarDesdelauna/buzclient/releases/latest/download/BuzClient-Installer.exe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10 4.5v7H3zM11 4.4 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg>Download for Windows</a>
+			<a class="btn ghost big" href="https://apps.microsoft.com/detail/9PHF4F5K8KZP">Get it from Microsoft Store</a>
+		</div>
+		<p class="note">Version 0.1.41, 16 MB. Free, for 64-bit Windows. In English and Italian.</p>
+	</div>
 </header>
+
+<div class="stage reveal" aria-hidden="true">
+	<div class="app">
+		<div class="side">
+			<div class="b"><img src="logo.png" alt="">BuzClient</div>
+			<small>PLAY</small>
+			<span class="on">Home</span><span>Versions</span><span>Servers</span>
+			<small>SOCIAL</small>
+			<span>Friends</span>
+			<div class="acc"><i></i>Steve</div>
+		</div>
+		<div class="main">
+			<div class="top">Welcome back, Steve <span class="online">Friends online</span></div>
+			<div class="cover"><div><em>Minecraft</em><strong>1.21.11</strong><em>Fabric · BuzClient</em><br><span class="play">▶&nbsp; Play</span></div></div>
+			<div class="cards">
+				<div>Latest<small>26.3 · Fabric</small></div>
+				<div class="sel">Stable<small>1.21.11 · Fabric</small></div>
+				<div>PvP<small>1.8.9 · Legacy Fabric</small></div>
+			</div>
+		</div>
+	</div>
+</div>
+
 <main>
-<section class="hero">
-<div>
-<h1>Your HUD. Your pet. Your Minecraft.</h1>
-<p>BuzClient is an independent client mod for Minecraft: Java Edition, built on Fabric. It adds a HUD you can arrange yourself, a music widget, and original cosmetics and emotes.</p>
-<a class="button" href="https://github.com/SonarDesdelauna/buzclient/releases/latest/download/BuzClient-Installer.exe">Download for Windows</a>
-<p class="note">Version 0.1.41, 16 MB. For Minecraft 26.3, 1.21.11 and 1.8.9 (reduced) on 64-bit Windows: pick the version under Play in the launcher. Early version, in Italian and English.</p>
-</div>
-<img class="shot" src="fox.png" width="854" height="480" alt="A player in game with a small fox pet sitting on their shoulder and the BuzClient HUD on the left">
+<section id="features" class="wrap center reveal">
+	<p class="eyebrow">Everything in one place</p>
+	<h2>Made for how <span class="serif">you</span> play</h2>
+	<p class="lead">A launcher that keeps your versions ready and a client that stays out of the way until you need it.</p>
+	<div class="grid" style="text-align:left">
+		<div class="feat wide"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h7"/></svg></div><h3>A HUD you arrange yourself</h3><p>FPS, keystrokes, ping, armor, potion effects, coordinates and more. Turn on only what you use, drag it where you want it and save the layout as a profile.</p></div>
+		<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.2 3.2 0 0 1 0 6.3M18 14c2 .7 3 2.8 3 6"/></svg></div><h3>Friends and chat</h3><p>See who is online and where, send messages and invite friends to your server.</p></div>
+		<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></div><h3>Server list</h3><p>Search servers by version and game mode, then join with one click.</p></div>
+		<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3c2 3 6 4 6 9a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3 1-5.5 2-7.5z"/></svg></div><h3>Pets and cosmetics</h3><p>40 animated pets, hats, wings, capes and over 100 emotes, all made for BuzClient.</p></div>
+		<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 18V6l12-2v12"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="16" r="2.5"/></svg></div><h3>Music at a glance</h3><p>See what is playing in Windows, with synced lyrics when they exist.</p></div>
+		<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></div><h3>Discord activity</h3><p>Your Discord status shows the server you are on, with its name and logo.</p></div>
+		<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><h3>Voice chat in one switch</h3><p>Turn on Simple Voice Chat for a version and the launcher sets it up for you.</p></div>
+	</div>
 </section>
-<section class="row">
-<img class="shot" src="menu.png" width="854" height="480" alt="The BuzClient mod menu, with a switch for each HUD module">
-<div>
-<h2>Turn on only what you use</h2>
-<p class="muted">FPS, keystrokes, ping, armor, potion effects, coordinates and more. Switch each one on or off, then drag it where you want it and save the layout as a profile.</p>
-</div>
+
+<section class="wrap reveal">
+	<div class="show">
+		<img class="shot" src="menu.png" width="854" height="480" alt="The BuzClient mod menu, with a switch for each HUD module" loading="lazy">
+		<div>
+			<p class="eyebrow">The mod menu</p>
+			<h2>Turn on only <span class="serif">what you use</span></h2>
+			<p>Press Right Shift in game and every module is one switch away. Nothing runs in the background that you did not ask for.</p>
+			<ul class="ticks"><li>Drag and resize every HUD element</li><li>Profiles for different layouts</li><li>Toggle sprint and other handy tools</li></ul>
+		</div>
+	</div>
 </section>
-<section class="row flip">
-<img class="shot" src="penguin.png" width="854" height="480" alt="A penguin pet standing on a player's shoulder while they walk">
-<div>
-<h2>Pets that move with you</h2>
-<p class="muted">40 animated pets, plus hats, wings, capes and over 100 emotes. They are all modelled for BuzClient, purely visual, and currently shown only on your own screen.</p>
-</div>
+
+<section class="wrap reveal">
+	<div class="show flip">
+		<img class="shot" src="penguin.png" width="854" height="480" alt="A penguin pet standing on a player's shoulder while they walk" loading="lazy">
+		<div>
+			<p class="eyebrow">Cosmetics</p>
+			<h2>Pets that <span class="serif">move with you</span></h2>
+			<p>Pick a pet for your shoulder, a hat, wings or a cape, and play an emote whenever you like.</p>
+			<ul class="ticks"><li>40 animated pets</li><li>Over 100 emotes</li><li>Purely visual, no advantage in game</li></ul>
+		</div>
+	</div>
 </section>
-<section class="install" id="download">
-<h2>Install BuzClient</h2>
-<ol>
-<li>Download and open <a href="https://github.com/SonarDesdelauna/buzclient/releases/latest/download/BuzClient-Installer.exe">BuzClient-Installer.exe</a>. It is not code-signed yet, so Windows may warn you about an unknown publisher.</li>
-<li>Tick both boxes and press <b>Installa BuzClient</b>. Your existing Minecraft setup stays separate.</li>
-<li>Open the official Minecraft Launcher, choose the <b>BuzClient</b> profile and press Play.</li>
-</ol>
-<p class="muted">BuzClient also installs its own launcher. Signing in there is waiting for Minecraft API approval, so for now play from the official launcher. You need a Microsoft account that owns Minecraft: Java Edition. After signing in once, you can play your own worlds without internet for up to 30 days.</p>
-<p><a href="https://github.com/SonarDesdelauna/buzclient/releases">All versions and checksums</a></p>
+
+<section id="versions" class="wrap center reveal">
+	<p class="eyebrow">Versions</p>
+	<h2>Pick your <span class="serif">Minecraft</span></h2>
+	<p class="lead">Each version has its own folder, while your servers and main options follow you from one to the other.</p>
+	<div class="versions" style="text-align:left">
+		<div class="ver"><small>Latest</small><strong>26.3</strong><p>The newest Minecraft with Fabric and the full BuzClient.</p></div>
+		<div class="ver"><small>Stable</small><strong>1.21.11</strong><p>The version most servers and mods support today.</p></div>
+		<div class="ver"><small>PvP</small><strong>1.8.9</strong><p>Classic combat with a PvP pack: reach and combo display, 1.7 animations, FPS boost.</p></div>
+	</div>
 </section>
-<section class="facts">
-<div><h3>Music at a glance</h3><p>See what is playing in Windows, with synced lyrics when they are available. No music account to connect.</p></div>
-<div><h3>No automation</h3><p>No auto-clicking, aim assistance or automatic combat. BuzClient does not play for you.</p></div>
-<div><h3>Sign in with Microsoft</h3><p>You sign in on Microsoft's own page and BuzClient never sees your password. This feature is waiting for Minecraft API approval.</p></div>
+
+<section id="download" class="wrap center reveal">
+	<p class="eyebrow">Get started</p>
+	<h2>Playing in <span class="serif">a minute</span></h2>
+	<p class="lead">You need a Microsoft account that owns Minecraft: Java Edition.</p>
+	<div class="steps" style="text-align:left">
+		<div class="step"><h3>Download</h3><p>Get BuzClient from the <a href="https://apps.microsoft.com/detail/9PHF4F5K8KZP">Microsoft Store</a> or download the <a href="https://github.com/SonarDesdelauna/buzclient/releases/latest/download/BuzClient-Installer.exe">installer</a>. The installer is not code-signed yet, so Windows may warn about an unknown publisher.</p></div>
+		<div class="step"><h3>Sign in</h3><p>Sign in with Microsoft on Microsoft's own page. BuzClient never sees your password.</p></div>
+		<div class="step"><h3>Play</h3><p>Choose a version and press Play. BuzClient downloads what it needs and keeps your existing Minecraft untouched.</p></div>
+	</div>
+
+	<div class="final">
+		<img src="logo.png" alt="">
+		<h2>Ready when <span class="serif">you are.</span></h2>
+		<p class="lead" style="margin-bottom:34px">Free, no ads, no automation: BuzClient never plays for you.</p>
+		<div class="cta" style="margin:0">
+			<a class="btn light big" href="https://github.com/SonarDesdelauna/buzclient/releases/latest/download/BuzClient-Installer.exe">Download for Windows</a>
+			<a class="btn ghost big" href="https://apps.microsoft.com/detail/9PHF4F5K8KZP">Microsoft Store</a>
+		</div>
+	</div>
 </section>
 </main>
+
 <footer>
-<p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
-<p>Minecraft is a trademark of Microsoft. BuzClient requires a legitimate copy of Minecraft: Java Edition.</p>
+	<div class="wrap">
+		<div>
+			<a class="brand" href="./" style="margin-bottom:12px"><img src="logo.png" alt="">BuzClient</a>
+			<p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+			<p>Minecraft is a trademark of Microsoft. BuzClient requires a legitimate copy of Minecraft: Java Edition.</p>
+		</div>
+		<nav aria-label="Footer">
+			<a href="candidate/">Add your server</a>
+			<a href="privacy.html">Privacy</a>
+			<a href="https://github.com/SonarDesdelauna/buzclient/releases">All versions</a>
+			<a href="https://github.com/SonarDesdelauna/buzclient/issues">Contact</a>
+		</nav>
+	</div>
 </footer>
+
+<script>
+const nav = document.getElementById("nav");
+addEventListener("scroll", () => nav.classList.toggle("scrolled", scrollY > 10), { passive: true });
+const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))), { threshold: 0.12 });
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+</script>
 </body>
 </html>
