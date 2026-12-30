@@ -17,6 +17,9 @@ public final class HudRenderer {
 
 	private final ModuleManager modules;
 	private final Set<String> failed = new HashSet<>();
+	/** Moduli HUD: cambiano solo durante l'avvio, quindi non si cercano a ogni fotogramma. */
+	private HudModule[] huds = {};
+	private int known = -1;
 
 	public HudRenderer(ModuleManager modules) {
 		this.modules = modules;
@@ -27,7 +30,11 @@ public final class HudRenderer {
 		if (mc.gui.hud.isHidden() || mc.gui.hud.getDebugOverlay().showDebugScreen()) {
 			return;
 		}
-		for (HudModule hud : modules.ofType(HudModule.class)) {
+		if (known != modules.size()) {
+			known = modules.size();
+			huds = modules.ofType(HudModule.class).toArray(HudModule[]::new);
+		}
+		for (HudModule hud : huds) {
 			if (!hud.isEnabled() || !hud.shouldRender(mc)) {
 				continue;
 			}

@@ -30,7 +30,8 @@ loom {
 		}
 	}
 	runConfigs.all {
-		runDirectory = new File(modDir, 'run')
+		// BUZ_DEV_DIR: cartella separata per le prove (i tasti hanno numeri diversi fra 1.21 e 26.x)
+		runDirectory = new File(modDir, System.getenv('BUZ_DEV_DIR') ?: 'run')
 		// solo per le prove: BUZ_DEV_SIZE=1600x900 apre la finestra a quella misura (screenshot per il sito)
 		if (name == 'client' && System.getenv('BUZ_DEV_SIZE')) {
 			def (w, h) = System.getenv('BUZ_DEV_SIZE').tokenize('x')
@@ -44,6 +45,10 @@ loom {
 		if (name == 'client' && System.getenv('BUZ_DEV_JFR')) {
 			vmArgs("-XX:StartFlightRecording=filename=${System.getenv('BUZ_DEV_JFR')},settings=profile")
 		}
+		// solo per le prove: BUZ_DEV_JVM="-Xmx4G -XX:+UseZGC" aggiunge opzioni di Java (confronti di velocità)
+		if (name == 'client' && System.getenv('BUZ_DEV_JVM')) {
+			vmArgs(System.getenv('BUZ_DEV_JVM').tokenize(' '))
+		}
 		// solo per le prove: BUZ_DEV_JOIN=localhost entra subito in quel server
 		if (name == 'client' && System.getenv('BUZ_DEV_JOIN')) {
 			programArgs('--quickPlayMultiplayer', System.getenv('BUZ_DEV_JOIN'))
@@ -56,6 +61,11 @@ dependencies {
 	loomx.applyMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
+
+	// solo per le prove: BUZ_DEV_MODS=<cartella> aggiunge al gioco di sviluppo i jar di <cartella>/<mc>/mods
+	if (System.getenv('BUZ_DEV_MODS')) {
+		modRuntimeOnly fileTree(dir: "${System.getenv('BUZ_DEV_MODS')}/${mc}/mods", include: '*.jar')
+	}
 
 	testImplementation platform('org.junit:junit-bom:5.13.4')
 	testImplementation 'org.junit.jupiter:junit-jupiter'

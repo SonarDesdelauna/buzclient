@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -31,6 +32,10 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
 	private static final Map<Material, Identifier> TEXTURES = new EnumMap<>(Material.class);
 	/** Vero mentre {@link Stage} prepara un riquadro dell'interfaccia. */
 	static boolean inGui;
+	/** Oltre questa distanza (in blocchi) niente riflessi, e oltre la seconda niente cosmetici. */
+	private static final double SHINE_DISTANCE = 24;
+	private static final double HIDE_DISTANCE = 80;
+	private static boolean far;
 
 	public CosmeticLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
 		super(parent);
@@ -48,7 +53,10 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
 			return;
 		}
 		PlayerModel model = getParentModel();
-		for (Cosmetic c : look.worn) {
+		// lontano un cosmetico è grande pochi pixel: prima si toglie il riflesso, poi il cosmetico
+		boolean gone = !inGui && state.distanceToCameraSq > HIDE_DISTANCE * HIDE_DISTANCE;
+		far = !inGui && state.distanceToCameraSq > SHINE_DISTANCE * SHINE_DISTANCE;
+		for (Cosmetic c : gone ? java.util.List.<Cosmetic>of() : look.worn) {
 			pose.pushPose();
 			if (c.slot() == Cosmetic.Slot.SHOULDER) {
 				// segue il giocatore per conto suo, non i balletti
@@ -87,6 +95,7 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
 			submitMesh(pose, collector, prop.mesh(), clock(), light);
 			pose.popPose();
 		}
+		far = false;
 	}
 
 	/** Punto d'appoggio: la spalla sinistra, o la cima della testa mentre si balla perché le braccia alzate lo attraverserebbero. */
@@ -182,6 +191,7 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
 	/** Modello nello spazio corrente di {@code pose} (y in alto). */
 	public static void submitMesh(PoseStack pose, SubmitNodeCollector collector, Mesh mesh, float seconds, int light) {
 		boolean gui = inGui;
+		boolean noShine = far;
 		for (Mesh.Part part : mesh.parts()) {
 			pose.pushPose();
 			if (part.motion != null) {
@@ -189,49 +199,91 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
 				part.motion.apply(m, seconds);
 				pose.mulPose(m);
 			}
-			for (Material material : part.used) {
-				collector.submitCustomGeometry(pose, RenderTypes.entityCutout(texture(material)), (p, buffer) -> write(part, material, p, buffer, light, gui));
+			for (int i = 0; i < part.used.length; i++) {
+				Material material = part.used[i];
+				int[] quads = part.byMaterial[i];
+				collector.submitCustomGeometry(pose, RenderTypes.entityCutout(texture(material)), (p, buffer) -> write(part, quads, material, p, buffer, light, gui, noShine));
 			}
 			pose.popPose();
 		}
 	}
 
-	private static void write(Mesh.Part part, Material material, PoseStack.Pose pose, VertexConsumer buffer, int light, boolean gui) {
-		Vector3f n = new Vector3f();
-		Vector3f v = new Vector3f();
-		for (int q = 0; q < part.quads; q++) {
-			if (part.materials[q] != material) {
+	/**
+	 * Scrive i quad di un materiale. È il pezzo più pesante dei cosmetici (migliaia di vertici a fotogramma per ogni
+	 * giocatore): i conti con le matrici sono fatti qui a mano, senza creare oggetti per ogni vertice.
+	 */
+	private static void write(Mesh.Part part, int[] quads, Material material, PoseStack.Pose pose, VertexConsumer buffer, int light, boolean gui, boolean far) {
+		Matrix4f m = pose.pose();
+		float m00 = m.m00(), m01 = m.m01(), m02 = m.m02(), m10 = m.m10(), m11 = m.m11(), m12 = m.m12();
+		float m20 = m.m20(), m21 = m.m21(), m22 = m.m22(), m30 = m.m30(), m31 = m.m31(), m32 = m.m32();
+		Matrix3f k = pose.normal();
+		float n00 = k.m00(), n01 = k.m01(), n02 = k.m02(), n10 = k.m10(), n11 = k.m11(), n12 = k.m12(), n20 = k.m20(), n21 = k.m21(), n22 = k.m22();
+		float[] vertices = part.vertices;
+		float[] normals = part.normals;
+		float[] uvs = part.uvs;
+		int[] colors = part.colors;
+		float[] planes = part.planes;
+		boolean shiny = material.shine > 0.1f && !far;
+		// posizione della telecamera vista dal modello: i solidi sono chiusi, le facce girate dall'altra parte non si vedono.
+		// Nell'interfaccia (anteprime, inventario) la proiezione è diversa e lì si disegna tutto.
+		Vector3f eye = m.invertAffine(new Matrix4f()).getTranslation(new Vector3f());
+		float side = Math.signum(m.determinant3x3());
+		boolean cull = !gui && eye.isFinite() && side != 0
+				&& com.mojang.blaze3d.systems.RenderSystem.getProjectionType() == com.mojang.blaze3d.ProjectionType.PERSPECTIVE;
+		for (int q : quads) {
+			if (cull && (planes[q * 4] * eye.x + planes[q * 4 + 1] * eye.y + planes[q * 4 + 2] * eye.z - planes[q * 4 + 3]) * side < 0) {
 				continue;
 			}
-			for (int i = q * 4; i < q * 4 + 4; i++) {
-				int color = part.colors[i];
+			for (int i = q * 4, end = i + 4; i < end; i++) {
+				int color = colors[i];
 				boolean glow = Mesh.glows(color);
-				float nx = part.normals[i * 3];
-				float ny = part.normals[i * 3 + 1];
-				float nz = part.normals[i * 3 + 2];
-				if (!glow && material.shine > 0.1f) {
-					pose.transformNormal(nx, ny, nz, n);
-					pose.pose().transformPosition(part.vertices[i * 3], part.vertices[i * 3 + 1], part.vertices[i * 3 + 2], v);
-					color = shine(color, material, n, v, gui);
+				float x = vertices[i * 3], y = vertices[i * 3 + 1], z = vertices[i * 3 + 2];
+				float vx = m00 * x + m10 * y + m20 * z + m30;
+				float vy = m01 * x + m11 * y + m21 * z + m31;
+				float vz = m02 * x + m12 * y + m22 * z + m32;
+				float a = glow ? 0 : normals[i * 3], b = glow ? 1 : normals[i * 3 + 1], c = glow ? 0 : normals[i * 3 + 2];
+				float nx = n00 * a + n10 * b + n20 * c;
+				float ny = n01 * a + n11 * b + n21 * c;
+				float nz = n02 * a + n12 * b + n22 * c;
+				float len = nx * nx + ny * ny + nz * nz;
+				if (len > 0 && Math.abs(len - 1) > 1e-4f) {
+					len = 1 / (float) Math.sqrt(len);
+					nx *= len;
+					ny *= len;
+					nz *= len;
 				}
-				buffer.addVertex(pose, part.vertices[i * 3], part.vertices[i * 3 + 1], part.vertices[i * 3 + 2]).setColor(color | 0xFF000000)
-						.setUv(part.uvs[i * 2], part.uvs[i * 2 + 1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(glow ? FULL_BRIGHT : light)
-						.setNormal(pose, glow ? 0 : nx, glow ? 1 : ny, glow ? 0 : nz);
+				if (shiny && !glow) {
+					color = shine(color, material, nx, ny, nz, vx, vy, vz, gui);
+				}
+				buffer.addVertex(vx, vy, vz, color | 0xFF000000, uvs[i * 2], uvs[i * 2 + 1], OverlayTexture.NO_OVERLAY, glow ? FULL_BRIGHT : light, nx, ny, nz);
 			}
 		}
 	}
 
 	/** Riflesso della luce verso chi guarda: si sposta quando il giocatore o la telecamera girano. */
-	private static int shine(int color, Material material, Vector3f n, Vector3f v, boolean gui) {
-		if (gui) {
-			v.set(0, 0, 1);
-		} else {
-			v.negate().normalize();
-		}
-		float up = gui ? -1 : 1;
+	private static int shine(int color, Material material, float nx, float ny, float nz, float vx, float vy, float vz, boolean gui) {
 		// a metà tra la direzione della luce e quella dello sguardo
-		v.add(0.25f, 0.85f * up, gui ? 0.3f : 0.2f).normalize();
-		float s = (float) Math.pow(Math.max(0, n.dot(v)), material.sharpness) * material.shine;
+		float hx, hy, hz;
+		if (gui) {
+			hx = 0.25f;
+			hy = -0.85f;
+			hz = 1.3f;
+		} else {
+			float inv = -1 / (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+			hx = vx * inv + 0.25f;
+			hy = vy * inv + 0.85f;
+			hz = vz * inv + 0.2f;
+		}
+		float dot = nx * hx + ny * hy + nz * hz;
+		if (dot <= 0) {
+			return color;
+		}
+		dot /= (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
+		// quasi tutti i vertici si fermano qui: la potenza serve solo dove il riflesso si vede
+		if (!(dot > material.shineCut)) {
+			return color;
+		}
+		float s = (float) Math.pow(dot, material.sharpness) * material.shine;
 		int out = 0xFF000000;
 		for (int k = 0; k < 24; k += 8) {
 			int c = color >> k & 255;

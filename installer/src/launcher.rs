@@ -34,6 +34,8 @@ struct Settings {
     language: &'static str,
     /// Versioni di Minecraft con Simple Voice Chat attiva.
     voice: Vec<String>,
+    /// Sodium, Lithium e ImmediatelyFast da Modrinth (vedi `install::sync_boost`).
+    boost: bool,
 }
 
 fn max_memory_gb(total_mb: u64) -> u64 {
@@ -48,6 +50,7 @@ impl Settings {
         Self { memory_gb: v["memory_gb"].as_u64().unwrap_or(4).clamp(2, max), close_on_start: v["close_on_start"].as_bool().unwrap_or(false),
             background: v["background"].as_bool().unwrap_or(true),
             voice: v["voice_chat"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            boost: v["boost"].as_bool().unwrap_or(true),
             mc: install::edition(v["minecraft"].as_str().unwrap_or_default()).mc,
             language: match v["language"].as_str() {
                 Some("en") => "en",
@@ -58,7 +61,7 @@ impl Settings {
     }
 
     fn save(&self, data: &std::path::Path) -> Result<(), String> {
-        net::write_atomic(&data.join("launcher.json"), json!({"memory_gb": self.memory_gb, "close_on_start": self.close_on_start, "background": self.background, "minecraft": self.mc, "language": self.language, "voice_chat": self.voice}).to_string().as_bytes())
+        net::write_atomic(&data.join("launcher.json"), json!({"memory_gb": self.memory_gb, "close_on_start": self.close_on_start, "background": self.background, "minecraft": self.mc, "language": self.language, "voice_chat": self.voice, "boost": self.boost}).to_string().as_bytes())
     }
 }
 
@@ -342,6 +345,7 @@ impl Launcher {
         let (data, game_dir, memory) = (self.target.data.clone(), self.mc_dir.join(edition.dir), self.settings.memory_gb * 1024);
         let all_dirs: Vec<_> = install::EDITIONS.iter().map(|e| self.mc_dir.join(e.dir)).collect();
         let voice = self.settings.voice.iter().any(|v| v == edition.mc);
+        let boost = self.settings.boost;
         std::thread::spawn(move || {
             let (account, offline) = match auth::fresh(&account) {
                 Ok(a) => a,
@@ -357,6 +361,7 @@ impl Launcher {
             let started = game::prepare(&data.join("game"), edition.mc, edition.loader_meta, false, &cancel, &report).and_then(|ready| {
                 install::prepare_game_dir(&game_dir, edition, false, &|_, m| report(1.0, m))?;
                 install::sync_voice_chat(&game_dir, edition, voice, &|_, m| report(1.0, m))?;
+                install::sync_boost(&game_dir, edition, boost, &|_, m| report(1.0, m));
                 // server e impostazioni comuni dalla versione usata per ultima
                 crate::shared::sync(&game_dir, &all_dirs, edition.mc == "1.8.9");
                 if cancel.load(Relaxed) {
@@ -1579,6 +1584,13 @@ impl Launcher {
                 fx::slider(ui, &mut settings.memory_gb, 2, max_memory_gb(total_mb), " GB");
                 ui.label(RichText::new(lf!("Il PC ne ha {} GB. Per giocare normalmente ne bastano 4.", "This PC has {} GB. 4 is enough for normal play.", (total_mb + 512) / 1024)).small().color(MUTED));
             });
+            card(ui, l!("Mod di ottimizzazione", "Performance mods"), &mut |ui| {
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut settings.boost, true, l!("Accese", "On"));
+                    ui.radio_value(&mut settings.boost, false, l!("Spente", "Off"));
+                });
+                ui.label(RichText::new(l!("Più FPS con Sodium, Lithium e ImmediatelyFast, scaricate da Modrinth. Valgono per 26.3 e 1.21.11, dal prossimo avvio del gioco.", "More FPS with Sodium, Lithium and ImmediatelyFast, downloaded from Modrinth. For 26.3 and 1.21.11, from the next game start.")).small().color(MUTED));
+            });
             card(ui, l!("Quando parte il gioco", "When the game starts"), &mut |ui| {
                 ui.horizontal(|ui| {
                     ui.radio_value(&mut settings.close_on_start, false, l!("Riduci il launcher a icona", "Minimize the launcher"));
@@ -1590,7 +1602,7 @@ impl Launcher {
                     ui.radio_value(&mut settings.background, true, l!("Resta attivo in background", "Keep running in the background"));
                     ui.radio_value(&mut settings.background, false, l!("Chiudilo del tutto", "Quit completely"));
                 });
-                ui.label(RichText::new(l!("In background gli amici ti vedono online. Lo riapri dall'icona di BuzClient; per chiuderlo del tutto usa Gestione attività.", "In the background your friends see you online. Reopen it from the BuzClient icon; to quit it completely use Task Manager.")).small().color(MUTED));
+                ui.label(RichText::new(l!("In background gli amici ti vedono online. Lo riapri dall'icona vicino all'orologio; per chiuderlo del tutto, clic destro sull'icona ed Esci.", "In the background your friends see you online. Reopen it from the icon near the clock; to quit it completely, right-click the icon and choose Quit.")).small().color(MUTED));
             });
             card(ui, "Lingua · Language", &mut |ui| {
                 ui.horizontal(|ui| {

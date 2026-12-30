@@ -125,7 +125,7 @@ final class DevScreens {
 			clickTest(mc);
 			return;
 		}
-		if ("world".equals(MODE) || "music".equals(MODE) || "look".equals(MODE) || "party".equals(MODE) || "pets".equals(MODE) || "syncwatch".equals(MODE) || "fixcheck".equals(MODE) || "brightcheck".equals(MODE) || "packtest".equals(MODE) || "vanilla".equals(MODE) || "pausefx".equals(MODE) || "site".equals(MODE)) {
+		if ("world".equals(MODE) || "music".equals(MODE) || "look".equals(MODE) || "party".equals(MODE) || "pets".equals(MODE) || "syncwatch".equals(MODE) || "fixcheck".equals(MODE) || "brightcheck".equals(MODE) || "packtest".equals(MODE) || "vanilla".equals(MODE) || "pausefx".equals(MODE) || "site".equals(MODE) || "bench".equals(MODE)) {
 			tickWorld(mc);
 			return;
 		}
@@ -542,6 +542,76 @@ final class DevScreens {
 		/*mc.options.hideGui = hide;*/
 	}
 
+	private static final int BENCH_WARMUP = Integer.getInteger("buz.bench.warmup", 400);
+	private static final int BENCH_PHASE = 130;
+	/** Moduli HUD accesi in ogni fase del benchmark: come un giocatore vero, nessuno, tutti. */
+	private static final List<String> BENCH_USER = List.of("fps", "keystrokes", "armor", "effects", "totem_pops", "memory", "now_playing", "lyrics_karaoke");
+	private static final String[] BENCH = System.getProperty("buz.bench.phases", "off,user,all,third,cosmetics,rd10,off,inventory").split(",");
+
+	/** Misura gli FPS nello stesso punto di un mondo di prova, con HUD spento, normale e tutto acceso. */
+	private static void tickBench(Minecraft mc) {
+		mc.options.pauseOnLostFocus = false;
+		if (mc.player == null) {
+			return;
+		}
+		if (mc.gui.screen() != null && !(mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen)) {
+			mc.gui.setScreen(null);
+		}
+		mc.mouseHandler.releaseMouse();
+		mc.player.setYRot(45);
+		mc.player.setXRot(12);
+		if (worldTicks == 5) {
+			// senza input Minecraft scende a 30 FPS dopo un minuto
+			mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+			mc.options.framerateLimit().set(260);
+			mc.options.enableVsync().set(false);
+			mc.options.renderDistance().set(18);
+			server(mc, "gamemode spectator @a");
+			server(mc, "time set 6000");
+			server(mc, "weather clear");
+			server(mc, "gamerule advance_time false");
+			at(mc, "tp @s 0 100 0 45 12");
+			server(mc, "effect give @a minecraft:slow_falling infinite 0 true");
+			benchHud("off");
+		}
+		int t = worldTicks - BENCH_WARMUP;
+		if (t < 0) {
+			return;
+		}
+		int phase = t / BENCH_PHASE;
+		if (t == 100 || t % BENCH_PHASE == 100 && ("cosmetics".equals(BENCH[Math.min(phase, BENCH.length - 1)]) || phase == BENCH.length - 1)) {
+			shot(mc, "bench-" + BENCH[phase]);
+		}
+		if (t % BENCH_PHASE == 0 && phase > 0) {
+			var r = BuzClient.get().stats().frames().compute();
+			BuzClient.LOG.info("[bench] {} media {} 1%low {} min {}", BENCH[phase - 1], r.avg(), r.low1(), r.min());
+			if (phase == BENCH.length) {
+				mc.stop();
+				return;
+			}
+		}
+		if (t % BENCH_PHASE == 0) {
+			String what = BENCH[phase];
+			benchHud(what);
+			boolean worn = "cosmetics".equals(what) || "inventory".equals(what);
+			if ("inventory".equals(what)) {
+				mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
+			}
+			boolean third = worn || "third".equals(what);
+			server(mc, "inventory".equals(what) ? "gamemode survival @a" : third ? "gamemode creative @a" : "gamemode spectator @a");
+			mc.player.getAbilities().flying = true;
+			mc.options.setCameraType(third ? net.minecraft.client.CameraType.THIRD_PERSON_BACK : net.minecraft.client.CameraType.FIRST_PERSON);
+			dev.buzclient.cosmetic.EmotePlayer.debugWorn = worn ? java.util.stream.Stream.of("fox", "santa_hat", "flame_crown").map(dev.buzclient.cosmetic.Cosmetics::get).filter(java.util.Objects::nonNull).toList() : null;
+			mc.options.renderDistance().set("rd10".equals(what) ? 10 : 18);
+		}
+	}
+
+	private static void benchHud(String what) {
+		for (HudModule m : BuzClient.get().modules().ofType(HudModule.class)) {
+			m.setEnabled("all".equals(what) || !"off".equals(what) && BENCH_USER.contains(m.id()));
+		}
+	}
+
 	/** Comandi del server, relativi al giocatore. */
 	private static void at(Minecraft mc, String cmd) {
 		server(mc, "execute as @a at @s run " + cmd);
@@ -667,11 +737,19 @@ final class DevScreens {
 				}
 				BuzClient.get().modules().get("saturation").setEnabled(true);
 			}
+			if ("bench".equals(MODE)) {
+				// un mondo normale: quello di prova è piatto e non dice niente sugli FPS veri
+				CreateWorldScreen.openFresh(mc, () -> mc.gui.setScreen(t));
+				return;
+			}
 			CreateWorldScreen.testWorld(mc, () -> mc.gui.setScreen(t));
 			return;
 		}
 		if (worldTicks < 0) {
 			if (mc.gui.screen() instanceof CreateWorldScreen create) {
+				if ("bench".equals(MODE)) {
+					create.getUiState().setSeed("buzbench");
+				}
 				((CreateWorldScreenInvoker) create).buzclient$create();
 				return;
 			}
@@ -696,6 +774,10 @@ final class DevScreens {
 		}
 		if ("pets".equals(MODE)) {
 			tickPets(mc);
+			return;
+		}
+		if ("bench".equals(MODE)) {
+			tickBench(mc);
 			return;
 		}
 		if ("site".equals(MODE)) {

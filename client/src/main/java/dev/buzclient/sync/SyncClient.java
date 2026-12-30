@@ -499,12 +499,18 @@ public final class SyncClient {
 		return ready && id != null && state.get(hex(id)) != null;
 	}
 
+	/** UUID già scritti nel formato del server: serve per ogni giocatore visibile, a ogni fotogramma. */
+	private static final java.util.Map<UUID, String> HEX = new java.util.concurrent.ConcurrentHashMap<>();
+
 	/** Look di un altro giocatore da disegnare, o null. */
 	public Look lookFor(LivingEntity entity) {
 		if (!ready) {
 			return null;
 		}
-		String uuid = DEBUG_AS != null ? DEBUG_AS : hex(entity.getUUID());
+		if (HEX.size() > 2000) {
+			HEX.clear();
+		}
+		String uuid = DEBUG_AS != null ? DEBUG_AS : HEX.computeIfAbsent(entity.getUUID(), SyncClient::hex);
 		return RemoteLooks.of(state.get(uuid), entity, uuid, System.currentTimeMillis());
 	}
 

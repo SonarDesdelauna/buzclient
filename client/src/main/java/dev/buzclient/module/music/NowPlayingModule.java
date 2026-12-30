@@ -718,8 +718,8 @@ public final class NowPlayingModule extends HudModule {
 			UiIcons.draw(g, UiIcons.DISC, x + w * frac, y, 8, 0xFFFFFFFF, grow, 0f);
 		}
 		if (card()) {
-			String right = dur > 0 ? time(dur) : "--:--";
-			crisp(g, time(pos), 0, y, 1f, muted);
+			String right = dur > 0 ? shownTime(dur) : "--:--";
+			crisp(g, shownTime(pos), 0, y, 1f, muted);
 			crisp(g, right, contentWidth(mc) - textWidth(right, 1f), y, 1f, muted);
 		}
 	}
@@ -795,6 +795,16 @@ public final class NowPlayingModule extends HudModule {
 				UiIcons.draw(g, UiIcons.DISC, cx, y + 8.5f, 3, accent, on, 0f);
 			}
 		}
+	}
+
+	private static final java.util.Map<Long, String> TIMES = new java.util.HashMap<>();
+
+	/** Tempo scritto; il testo di ogni secondo si crea una volta sola, non a ogni fotogramma. */
+	private static String shownTime(long ms) {
+		if (TIMES.size() > 4096) {
+			TIMES.clear();
+		}
+		return TIMES.computeIfAbsent(Math.max(0, ms / 1000), s -> time(s * 1000));
 	}
 
 	static String time(long ms) {

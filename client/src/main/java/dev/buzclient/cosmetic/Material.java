@@ -27,11 +27,14 @@ public enum Material {
 
 	public final float shine;
 	public final float sharpness;
+	/** Sotto questo coseno il riflesso cambia il colore di meno di mezzo livello: si può saltare. */
+	public final float shineCut;
 	private int[] pixels;
 
 	Material(float shine, float sharpness) {
 		this.shine = shine;
 		this.sharpness = sharpness;
+		this.shineCut = shine <= 0 ? 1 : (float) Math.pow(1 / (510.0 * shine), 1 / (double) sharpness);
 	}
 
 	/** Trama ARGB di {@link #SIZE}x{@link #SIZE}. */

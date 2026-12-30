@@ -34,6 +34,10 @@ public final class Mesh {
 		public final Motion motion;
 		/** Materiali usati da questa parte, senza ripetizioni. */
 		public Material[] used = {};
+		/** Per ogni materiale di {@link #used}, i suoi quad: chi disegna non deve scorrere tutta la parte ogni volta. */
+		public int[][] byMaterial = {};
+		/** Piano di ogni quad (normale verso l'esterno e distanza): dice subito se la faccia guarda la telecamera. */
+		public float[] planes = {};
 
 		private Part(Motion motion) {
 			this.motion = motion;
@@ -87,9 +91,30 @@ public final class Mesh {
 		for (Part p : parts) {
 			p.resize(p.quads);
 			p.used = Arrays.stream(p.materials).distinct().toArray(Material[]::new);
+			p.byMaterial = Arrays.stream(p.used).map(u -> java.util.stream.IntStream.range(0, p.quads).filter(q -> p.materials[q] == u).toArray()).toArray(int[][]::new);
 		}
+		parts.forEach(Mesh::planes);
 		shade();
 		return this;
+	}
+
+	private static void planes(Part p) {
+		p.planes = new float[p.quads * 4];
+		float[] v = p.vertices;
+		for (int q = 0; q < p.quads; q++) {
+			int o = q * 12;
+			Vector3f n = new Vector3f(v[o + 6] - v[o], v[o + 7] - v[o + 1], v[o + 8] - v[o + 2])
+					.cross(v[o + 9] - v[o + 3], v[o + 10] - v[o + 4], v[o + 11] - v[o + 5]).normalize();
+			p.planes[q * 4] = n.x;
+			p.planes[q * 4 + 1] = n.y;
+			p.planes[q * 4 + 2] = n.z;
+			// il vertice più interno: su un quad non perfettamente piano si sbaglia solo per eccesso
+			float least = Float.MAX_VALUE;
+			for (int i = 0; i < 12; i += 3) {
+				least = Math.min(least, n.x * v[o + i] + n.y * v[o + i + 1] + n.z * v[o + i + 2]);
+			}
+			p.planes[q * 4 + 3] = least;
+		}
 	}
 
 	public int quadCount() {
@@ -189,6 +214,7 @@ public final class Mesh {
 		m = new Matrix4f();
 		int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 		int oldColor = color;
+		java.util.Set<Long> hidden = enclosed(cells.keySet());
 		for (var e : cells.entrySet()) {
 			int x = unkey(e.getKey(), 40);
 			int y = unkey(e.getKey(), 20);
@@ -198,7 +224,8 @@ public final class Mesh {
 			boolean glow = cell.glow * 2 > cell.n;
 			color = (glow ? GLOW_ALPHA : 0xFF000000) | tone(rgb, cell.material, x, y, z, glow);
 			for (int[] d : dirs) {
-				if (!cells.containsKey(key(x + d[0], y + d[1], z + d[2]))) {
+				long next = key(x + d[0], y + d[1], z + d[2]);
+				if (!cells.containsKey(next) && !hidden.contains(next)) {
 					face((x + 0.5f) * voxel, (y + 0.5f) * voxel, (z + 0.5f) * voxel, voxel / 2, d);
 				}
 			}
@@ -206,6 +233,66 @@ public final class Mesh {
 		color = oldColor;
 		m = m0;
 		part = before;
+	}
+
+	/**
+	 * Spazi vuoti chiusi dentro il modello. Le forme sono gusci cavi: le facce che guardano lì dentro non si vedono mai
+	 * e disegnarle costerebbe quasi quanto quelle fuori.
+	 */
+	static java.util.Set<Long> enclosed(java.util.Set<Long> cells) {
+		int[] min = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
+		int[] max = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+		for (long k : cells) {
+			for (int a = 0; a < 3; a++) {
+				int c = unkey(k, 40 - 20 * a);
+				min[a] = Math.min(min[a], c - 1);
+				max[a] = Math.max(max[a], c + 1);
+			}
+		}
+		if (cells.isEmpty()) {
+			return java.util.Set.of();
+		}
+		int w = max[0] - min[0] + 1, h = max[1] - min[1] + 1, d = max[2] - min[2] + 1;
+		if ((long) w * h * d > 4_000_000) {
+			return java.util.Set.of();
+		}
+		// 0 = da scoprire, 1 = pieno, 2 = raggiungibile da fuori
+		byte[] grid = new byte[w * h * d];
+		for (long k : cells) {
+			grid[((unkey(k, 40) - min[0]) * h + unkey(k, 20) - min[1]) * d + unkey(k, 0) - min[2]] = 1;
+		}
+		int[] todo = new int[grid.length];
+		int n = 1;
+		grid[0] = 2;
+		while (n > 0) {
+			int at = todo[--n];
+			int z = at % d, y = at / d % h, x = at / d / h;
+			if (x > 0 && grid[at - h * d] == 0) {
+				grid[todo[n++] = at - h * d] = 2;
+			}
+			if (x < w - 1 && grid[at + h * d] == 0) {
+				grid[todo[n++] = at + h * d] = 2;
+			}
+			if (y > 0 && grid[at - d] == 0) {
+				grid[todo[n++] = at - d] = 2;
+			}
+			if (y < h - 1 && grid[at + d] == 0) {
+				grid[todo[n++] = at + d] = 2;
+			}
+			if (z > 0 && grid[at - 1] == 0) {
+				grid[todo[n++] = at - 1] = 2;
+			}
+			if (z < d - 1 && grid[at + 1] == 0) {
+				grid[todo[n++] = at + 1] = 2;
+			}
+		}
+		java.util.Set<Long> out = new java.util.HashSet<>();
+		for (int at = 0; at < grid.length; at++) {
+			if (grid[at] == 0) {
+				out.add(key(at / d / h + min[0], at / d % h + min[1], at % d + min[2]));
+			}
+		}
+		return out;
 	}
 
 	private static void copy(Part from, int q, Part to) {

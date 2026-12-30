@@ -320,6 +320,7 @@ pub fn uninstall(mc_dir: &Path, app: Option<&Target>, report: Report) -> Result<
     report(0.5, l!("Rimuovo le mod installate…", "Removing installed mods…"));
     for e in &EDITIONS {
         remove_jars(&mc_dir.join(e.dir).join("mods"), &[])?;
+        sync_boost(&mc_dir.join(e.dir), e, false, &|_, _| {});
     }
 
     report(0.8, l!("Rimuovo il profilo dal launcher…", "Removing the profile from the launcher…"));
@@ -487,6 +488,178 @@ pub fn sync_voice_chat(game_dir: &Path, edition: &Edition, on: bool, report: Rep
         write_atomic(&mods_dir.join(&filename), &jar)?;
     }
     remove(Some(&filename))
+}
+
+/// Mod di ottimizzazione su Modrinth: progetto, nome e inizio del nome del file.
+/// Sodium (CaffeineMC) disegna il mondo, Lithium la logica di gioco, ImmediatelyFast HUD e testi.
+const BOOST_MODS: [(&str, &str, &str); 3] =
+    [("AANobbMI", "Sodium", "sodium-fabric-"), ("gvQqBUqZ", "Lithium", "lithium-fabric-"), ("5ZwdcRci", "ImmediatelyFast", "immediatelyfast-")];
+/// Nella cartella di gioco: quali file ha messo BuzClient e quando ha guardato se ce n'è di nuovi.
+const BOOST_STATE: &str = "buzclient-boost.json";
+const BOOST_EVERY_SECS: u64 = 24 * 3600;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Mette o toglie le mod di ottimizzazione. Tocca solo i file messi da qui: se il giocatore ha già la sua Sodium resta
+/// quella. Un problema (rete, versione che non c'è, file in uso) non deve mai impedire di giocare, quindi non dà errori.
+pub fn sync_boost(game_dir: &Path, edition: &Edition, on: bool, report: Report) {
+    let mods_dir = game_dir.join("mods");
+    let state_path = game_dir.join(BOOST_STATE);
+    let state: Value = fs::read(&state_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let mut files = serde_json::Map::new();
+    for (id, _, prefix) in BOOST_MODS {
+        // il file di stato è modificabile da chiunque: vale solo un nome di jar di quella mod, senza percorsi
+        if let Some(name) = state["files"][id].as_str() {
+            if jars(&mods_dir, prefix).iter().any(|n| n == name) {
+                files.insert(id.into(), json!(name));
+            }
+        }
+    }
+    if !on || !edition.fabric_api {
+        if state.is_null() {
+            return;
+        }
+        files.retain(|_, name| fs::remove_file(mods_dir.join(name.as_str().unwrap_or_default())).is_err());
+        if files.is_empty() {
+            let _ = fs::remove_file(&state_path);
+        } else {
+            // qualcosa era in uso: si riprova la prossima volta
+            let _ = write_atomic(&state_path, json!({"checked": 0, "files": files}).to_string().as_bytes());
+        }
+        return;
+    }
+    let wanted: Vec<_> = BOOST_MODS.iter().filter(|(id, _, prefix)| files.contains_key(*id) || jars(&mods_dir, prefix).is_empty()).collect();
+    let age = unix_now().checked_sub(state["checked"].as_u64().unwrap_or(0));
+    if wanted.iter().all(|(id, ..)| files.contains_key(*id)) && age.is_some_and(|a| a < BOOST_EVERY_SECS) {
+        return;
+    }
+    report(0.8, l!("Preparo le mod di ottimizzazione…", "Preparing the performance mods…"));
+    // insieme: così il primo avvio aspetta la più lenta, non la somma
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let running: Vec<_> = wanted
+            .iter()
+            .map(|(id, name, prefix)| {
+                let old = files.get(*id).and_then(|v| v.as_str()).map(str::to_string);
+                let mods_dir = &mods_dir;
+                scope.spawn(move || (*id, boost_mod(mods_dir, edition.mc, id, name, prefix, old.as_deref())))
+            })
+            .collect();
+        running.into_iter().filter_map(|t| t.join().ok()).collect()
+    });
+    let mut all_ok = true;
+    for (id, result) in results {
+        match result {
+            Ok(Some(name)) => {
+                files.insert(id.into(), json!(name));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                all_ok = false;
+                eprintln!("mod di ottimizzazione {id}: {e}");
+            }
+        }
+    }
+    let checked = if all_ok { unix_now() } else { 0 };
+    let _ = fs::create_dir_all(game_dir).map_err(|e| e.to_string()).and_then(|_| write_atomic(&state_path, json!({"checked": checked, "files": files}).to_string().as_bytes()));
+}
+
+/// Scarica l'ultima versione di una mod, se non c'è già. Restituisce il file da usare, None se per questa versione non esiste.
+fn boost_mod(mods_dir: &Path, mc: &str, id: &str, name: &str, prefix: &str, old: Option<&str>) -> Result<Option<String>, String> {
+    let agent = net::agent();
+    let query = format!("https://api.modrinth.com/v2/project/{id}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22{mc}%22%5D");
+    let versions = net::get_json(&agent, &query)?;
+    // solo versioni definitive: una beta che fa chiudere il gioco è peggio di qualche FPS in meno
+    let stable: Vec<Value> = versions.as_array().ok_or("risposta Modrinth non valida")?.iter().filter(|v| v["version_type"] == "release").cloned().collect();
+    if stable.is_empty() {
+        return Ok(old.map(str::to_string));
+    }
+    let (url, filename, sha) = pick_modrinth(&Value::Array(stable), name, mc)?;
+    if !filename.to_lowercase().starts_with(prefix) {
+        return Err(format!("nome file inatteso: {filename}"));
+    }
+    if old == Some(filename.as_str()) {
+        return Ok(Some(filename));
+    }
+    let jar = net::get_bytes(&agent, &url, 64 * 1024 * 1024)?;
+    if !net::hex(&Sha512::digest(&jar)).eq_ignore_ascii_case(&sha) {
+        return Err(format!("{filename}: hash SHA-512 non corrispondente, download scartato"));
+    }
+    // prima via la vecchia: due copie della stessa mod non fanno partire il gioco
+    if let Some(old) = old {
+        fs::remove_file(mods_dir.join(old)).map_err(|e| format!("{old}: {e}"))?;
+    }
+    write_atomic(&mods_dir.join(&filename), &jar)?;
+    Ok(Some(filename))
+}
+
+#[cfg(test)]
+mod boost_tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("buz-boost-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("mods")).unwrap();
+        d
+    }
+
+    #[test]
+    fn turning_off_removes_only_our_files() {
+        let d = dir("off");
+        let mods = d.join("mods");
+        for f in ["sodium-fabric-1.jar", "lithium-fabric-mine.jar", "altra.jar"] {
+            fs::write(mods.join(f), b"x").unwrap();
+        }
+        fs::write(d.join("fuori.jar"), b"x").unwrap();
+        // percorsi strani nel file di stato non devono far cancellare altro
+        fs::write(d.join(BOOST_STATE), json!({"checked": 1, "files": {"AANobbMI": "sodium-fabric-1.jar", "gvQqBUqZ": "../fuori.jar", "5ZwdcRci": "altra.jar"}}).to_string()).unwrap();
+        sync_boost(&d, &EDITIONS[0], false, &|_, _| {});
+        assert!(!mods.join("sodium-fabric-1.jar").exists());
+        assert!(mods.join("lithium-fabric-mine.jar").exists() && mods.join("altra.jar").exists() && d.join("fuori.jar").exists());
+        assert!(!d.join(BOOST_STATE).exists());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn keeps_the_players_own_mods() {
+        let d = dir("own");
+        for f in ["sodium-fabric-mia.jar", "lithium-fabric-mia.jar", "ImmediatelyFast-Fabric-mia.jar"] {
+            fs::write(d.join("mods").join(f), b"x").unwrap();
+        }
+        sync_boost(&d, &EDITIONS[0], true, &|_, _| {});
+        assert_eq!(fs::read_dir(d.join("mods")).unwrap().count(), 3);
+        // la 1.8.9 non ha queste mod
+        sync_boost(&d, &EDITIONS[2], true, &|_, _| {});
+        assert_eq!(fs::read_dir(d.join("mods")).unwrap().count(), 3);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    /// Scarica davvero da Modrinth: `cargo test -- --ignored boost`.
+    #[test]
+    #[ignore]
+    fn boost_downloads_and_removes() {
+        // BUZ_BOOST_KEEP=<cartella>: lascia lì le mod, per provarle nel gioco
+        let keep = std::env::var_os("BUZ_BOOST_KEEP").map(PathBuf::from);
+        for ed in &EDITIONS[..2] {
+            let d = keep.as_ref().map(|k| k.join(ed.mc)).unwrap_or_else(|| dir(ed.mc));
+            fs::create_dir_all(d.join("mods")).unwrap();
+            sync_boost(&d, ed, true, &|_, _| {});
+            for (_, name, prefix) in BOOST_MODS {
+                assert_eq!(jars(&d.join("mods"), prefix).len(), 1, "{name} {}", ed.mc);
+            }
+            if keep.is_none() {
+                // la seconda volta non deve più usare la rete
+                let t = std::time::Instant::now();
+                sync_boost(&d, ed, true, &|_, _| {});
+                assert!(t.elapsed().as_millis() < 50);
+                sync_boost(&d, ed, false, &|_, _| {});
+                assert_eq!(fs::read_dir(d.join("mods")).unwrap().count(), 0);
+                let _ = fs::remove_dir_all(d);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
